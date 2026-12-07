@@ -4,6 +4,15 @@
 
 ---
 
+### Unreleased
+
+**Security: dependency updates (LSG-170)**
+
+- Security: DOMPurify updated to 3.5.1 (via `isomorphic-dompurify`). Older versions let template expressions through `SAFE_FOR_TEMPLATES` (GHSA high and medium). This affects sanitised HTML in generated pages; rebuild your site after updating
+- Dev dependencies: jest 30, and `overrides` in `package.json` for `glob` (^14.0.8), `rimraf` under `flat-cache` (^6.1.3) and `minimatch` under `test-exclude` (^11.0.11). `npm audit` reports 0 vulnerabilities
+
+---
+
 ### v5.2.7 — 2026-11-01
 
 **Stable page URLs (ported from v6, LSGPRO-58/56)**
