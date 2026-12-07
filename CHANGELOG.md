@@ -4,7 +4,7 @@
 
 ---
 
-### Unreleased
+### v5.2.8 — 2026-12-07
 
 **Security: dependency updates (LSG-170)**
 
