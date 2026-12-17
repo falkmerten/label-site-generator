@@ -6,7 +6,7 @@
   "scripts": {
     "generate": "node generate.js",
     "serve": "npx serve dist",
-    "test": "jest",
+    "test": "node --experimental-vm-modules node_modules/jest/bin/jest.js",
     "lint": "standard",
     "lint-fix": "standard --fix"
   },
@@ -50,6 +50,7 @@
     "fan"
   ],
   "overrides": {
+    "css-what": "^8.1.0",
     "glob": "^14.0.8",
     "flat-cache": {
       "rimraf": "^6.1.3"
