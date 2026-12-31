@@ -4,7 +4,7 @@ Generate a website for your music label or band. No configuration file needed â€
 
 ## Prerequisites
 
-- Node.js 18+
+- Node.js 20.19+ or 22.12+ (Node 24 LTS recommended)
 
 ## 1. Install
 
