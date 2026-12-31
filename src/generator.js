@@ -533,6 +533,9 @@ async function generate(options) {
     }
   }
 
+  // Build site config object from config.json (replaces process.env propagation)
+  const siteConfig = getSiteConfig(config)
+
   // Step 4: Load content overrides
   console.log('Loading content overrides...');
   const content = await loadContent(contentDir);
@@ -611,9 +614,6 @@ async function generate(options) {
     rawData._siteMode ||
     'label'
   mergedData._siteMode = siteMode
-
-  // Build site config object from config.json (replaces process.env propagation)
-  const siteConfig = getSiteConfig(config)
 
   // Configure markdown renderer with site URL (for internal link detection)
   const { configure: configureMarkdown } = require('./markdown')

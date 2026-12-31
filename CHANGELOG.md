@@ -6,6 +6,10 @@
 
 ### Unreleased
 
+**Bugfix: build crash**
+
+- Fix: every build stopped with "Cannot access 'siteConfig' before initialization", because the upcoming-releases step used the site config before it was built. It is now built before that step
+
 **License wording (LSG-171)**
 
 - `LICENSE`: the GPL option no longer says "non-commercial". GPL-3.0 allows any use, commercial use included; obligations apply only when the software is distributed. The commercial license is described as the option for closed products distributed without source code. No change to the license itself
