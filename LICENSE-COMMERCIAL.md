@@ -38,9 +38,19 @@ the following permission to the GPL-3.0-or-later:
 > Generator itself, its source code or modified versions of it, which remain
 > under the GPL-3.0-or-later. If you modify the Label Site Generator, you may
 > extend this exception to your version, but you are not obliged to do so.
+> This exception covers only the parts whose copyright is held by Falk Merten /
+> Aenaos Records or that were contributed under the Contributor License
+> Agreement. Third-party files that the generator copies into the output keep
+> their own licenses.
 
 In practice: you need neither a commercial license nor a GPL notice to publish
 a website built with the generator, also when you changed the templates.
+
+Third-party files in generated websites: Font Awesome Free (folder `fa/`,
+icons under CC BY 4.0, fonts under SIL OFL 1.1, code under MIT; see
+https://fontawesome.com/license/free). Keep the license comment at the top of
+`fa/css/all.min.css`; it is the attribution these licenses ask for. Your own
+content (texts, images, audio, release data) is yours.
 
 ## Contributions
 

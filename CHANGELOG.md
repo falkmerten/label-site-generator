@@ -6,6 +6,10 @@
 
 ### Unreleased
 
+**License: scope of the permission for generated websites (LSG-171)**
+
+- `LICENSE-COMMERCIAL.md`: the permission for generated websites covers only the copyright holder's parts and contributions under the CLA. Third-party files copied into the output keep their licenses: Font Awesome Free (`fa/`; icons CC BY 4.0, fonts SIL OFL 1.1, code MIT), whose license comment in `fa/css/all.min.css` must stay
+
 **Security: dependency updates (LSG-173)**
 
 - `parse5` 8.1.1 with `parse5-htmlparser2-tree-adapter` 8 and `parse5-parser-stream` 8 via `overrides` (high: denial of service through incorrect low-surrogate pairing; used by cheerio and jsdom)
