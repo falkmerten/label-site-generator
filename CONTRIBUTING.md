@@ -4,9 +4,9 @@ Thank you for wanting to help. Please read this before you open a pull request.
 
 ## What is accepted
 
-The Label Site Generator is in **maintenance mode** until 31 December 2027: it
-receives bug fixes and security fixes, but no new features. Pull requests with
-fixes are welcome; feature requests and feature pull requests will be closed.
+The Label Site Generator is under active development again (since 31 December
+2026). Bug fixes, security fixes and features are welcome. For a new feature,
+open an issue first so we can agree on the approach before you write code.
 
 Issues are welcome for bugs and security problems. Report security problems as
 described in [SECURITY.md](SECURITY.md), not in a public issue.

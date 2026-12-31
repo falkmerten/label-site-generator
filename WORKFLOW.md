@@ -1,6 +1,6 @@
 # Workflow (v5.2)
 
-> Label Site Generator stays on version 5 and receives bugfixes and security fixes only. Items marked "Planned" below are not scheduled.
+> Items marked "Planned" below are not scheduled yet.
 
 ## Overview
 

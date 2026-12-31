@@ -4,7 +4,7 @@
 
 [Quickstart](QUICKSTART.md) | [Full Documentation](https://github.com/falkmerten/label-site-generator/wiki)
 
-> **Maintenance mode**: Label Site Generator stays on version 5. It receives bugfixes and security fixes only — no new features. Security fixes are provided until **31 December 2027**.
+> **Active development** (since 31 December 2026): Label Site Generator is developed further as a full command-line tool. Planned are more data sources (Apple Music, SoundCloud, Setlist.fm) and more workflow features. The latest release receives bugfixes and security fixes.
 
 ---
 

@@ -6,6 +6,12 @@
 
 ### Unreleased
 
+**Project status: active development again (LSG-174)**
+
+- Label Site Generator leaves maintenance mode and is developed further as a full command-line tool; planned are more data sources (Apple Music, SoundCloud, Setlist.fm) and workflow features
+- The latest release receives bugfixes and security fixes; the end date 31 December 2027 no longer applies
+- `README.md`, `CONTRIBUTING.md` (feature pull requests welcome after an issue), `SECURITY.md`, `WORKFLOW.md`
+
 **License: scope of the permission for generated websites (LSG-171)**
 
 - `LICENSE-COMMERCIAL.md`: the permission for generated websites covers only the copyright holder's parts and contributions under the CLA. Third-party files copied into the output keep their licenses: Font Awesome Free (`fa/`; icons CC BY 4.0, fonts SIL OFL 1.1, code MIT), whose license comment in `fa/css/all.min.css` must stay
