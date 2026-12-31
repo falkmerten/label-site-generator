@@ -6,13 +6,23 @@
 
 ### Unreleased
 
-**Bugfix: build crash**
+---
 
-- Fix: every build stopped with "Cannot access 'siteConfig' before initialization", because the upcoming-releases step used the site config before it was built. It is now built before that step
+### v5.2.9 — 2026-12-31
 
-**Bugfix: duplicate releases from download links**
+**Bugfix: build crash (LSG-172, PR #2 by @Cyber-Elements)**
+
+- Fix: every build stopped with "Cannot access 'siteConfig' before initialization", because the upcoming-releases step used the site config before it was built. It is now built before that step. The error was in every release since v5.2.2: update if you are on v5.2.2 to v5.2.8
+
+**Bugfix: duplicate releases from download links (LSG-172, PR #3 by @Cyber-Elements)**
 
 - Fix: a release that the Bandcamp page also links with `?action=download` was scraped twice. The query is now dropped before duplicates are removed
+
+**Node.js requirement (LSG-172)**
+
+- Node.js **20.19+ or 22.12+** is required (Node 24 LTS recommended), now stated in `package.json` `engines`, QUICKSTART and the wiki (was "18+"). The `css-what` 8.1 override from the 2026-12-17 audit fix is ESM-only and is loaded with `require()`, which older Node versions cannot do: Node 18 and 20.18 stop with `ERR_REQUIRE_ESM`
+- Tests: `npm test` starts jest with `--experimental-vm-modules`. Calling jest directly (`npx jest`) fails to load three suites (`slugStability`, `preserveEnrichment`, `cacheIntegrity`) with "Must use import to load ES Module"; this is not a Node 24 problem
+- Security: `css-what` overridden to ^8.1.0 (moderate advisories via cheerio → cheerio-select → css-select)
 
 **License wording (LSG-171)**
 
