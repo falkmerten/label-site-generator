@@ -6,6 +6,13 @@
 
 ### Unreleased
 
+**Security: dependency updates (LSG-173)**
+
+- `parse5` 8.1.1 with `parse5-htmlparser2-tree-adapter` 8 and `parse5-parser-stream` 8 via `overrides` (high: denial of service through incorrect low-surrogate pairing; used by cheerio and jsdom)
+- `mammoth` 1.13 (high: regular expression denial of service in the style map; Word import), `js-yaml` 3.15.3 (high, dev only), `glob` 15.0.20 and `rimraf` 6.1.7 overrides (moderate, dev only)
+- Checked: `npm test` 279/279, a scrape of a real Bandcamp label page gives byte-identical results with the old and the new dependencies
+- Still open: `domutils` 3 (high, denial of service on very deeply nested or wide HTML) through cheerio. An override to `domutils` 4 breaks every CSS selector in cheerio (`adapter.isTag is not a function`), because cheerio 1.2 and css-select 5 still need domutils 3; no cheerio release supports domutils 4 yet. Accepted until then: the generator only parses pages it fetches from Bandcamp and your own news and Word files, on your own machine
+
 ---
 
 ### v5.2.9 — 2026-12-31
