@@ -246,7 +246,9 @@ async function getAlbumUrls (artistUrl) {
     })
   }
 
-  return albumUrls
+  // Pages can also link a release as "?action=download". Drop the query so the same
+  // release is not returned twice.
+  return [...new Set(albumUrls.map(u => u.replace(/[?#].*$/, '')))]
 }
 
 /**
