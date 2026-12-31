@@ -651,15 +651,14 @@ async function generate(options) {
       try { await fs.access(photoPath); hasPhoto = true } catch { /* */ }
       if (hasPhoto) continue
 
-      // Priority: Spotify image (higher quality) > Bandcamp coverImage
-      const imageUrl = artist._spotifyImageUrl || artist.coverImage
+      // Bandcamp artist image only; Spotify images may not be stored (LSG-175)
+      const imageUrl = artist.coverImage
       if (!imageUrl || !imageUrl.startsWith('http')) continue
 
       await fs.mkdir(path.join(contentDir, slug), { recursive: true })
       const ok = await downloadFile(imageUrl, photoPath)
       if (ok) {
-        const source = artist._spotifyImageUrl ? 'Spotify' : 'Bandcamp'
-        console.log(`  ✓ Downloaded ${source} artist photo for "${artist.name}"`)
+        console.log(`  ✓ Downloaded Bandcamp artist photo for "${artist.name}"`)
       }
     }
   }

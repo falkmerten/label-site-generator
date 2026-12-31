@@ -235,43 +235,6 @@ async function searchArtist (token, artistName) {
 }
 
 /**
- * Fetches the artist image URL from Spotify by artist ID.
- * Returns the largest available image URL, or null.
- * @param {string} token - Spotify access token
- * @param {string} artistUrl - Spotify artist URL (e.g. https://open.spotify.com/artist/xxx)
- * @returns {Promise<string|null>}
- */
-async function getArtistImageUrl (token, artistUrl) {
-  const match = artistUrl.match(/artist\/([A-Za-z0-9]+)/)
-  if (!match) return null
-  const artistId = match[1]
-
-  return new Promise((resolve) => {
-    const options = {
-      hostname: 'api.spotify.com',
-      path: `/v1/artists/${artistId}`,
-      method: 'GET',
-      headers: { Authorization: `Bearer ${token}` }
-    }
-    https.get(options, (res) => {
-      let raw = ''
-      res.on('data', chunk => { raw += chunk })
-      res.on('end', () => {
-        try {
-          const data = JSON.parse(raw)
-          if (data.images && data.images.length > 0) {
-            // Return the largest image (first in array, sorted by size desc)
-            resolve(data.images[0].url)
-          } else {
-            resolve(null)
-          }
-        } catch { resolve(null) }
-      })
-    }).on('error', () => resolve(null))
-  })
-}
-
-/**
  * Enriches a list of albums with Spotify URLs and UPCs by searching artist+title.
  * Mutates each album in place, adding streamingLinks.spotify and upc if found.
  *
@@ -442,7 +405,7 @@ async function fetchArtistAlbums (token, artistUrl) {
 
 /**
  * Fetches full album metadata from Spotify for Spotify-only albums.
- * Sets artwork, releaseDate, description (label), and tracks.
+ * Sets releaseDate, description (label), and tracks (no artwork, LSG-175).
  *
  * @param {Array} albums - albums missing artwork
  * @param {string} token
@@ -473,7 +436,8 @@ async function enrichSpotifyOnlyAlbums (albums, token) {
 
       if (!data || data.error) continue
 
-      if (data.images && data.images.length > 0) album.artwork = data.images[0].url
+      // No Spotify cover is kept (Spotify Developer Terms IV.3.1 from 2027-01-07, LSG-175):
+      // covers come from Bandcamp or the label's own files.
       if (data.release_date) album.releaseDate = new Date(data.release_date).toISOString()
       if (!album.description && data.label) album.description = `Label: ${data.label}`
       if (data.label || data.copyrights) {
@@ -499,7 +463,7 @@ async function enrichSpotifyOnlyAlbums (albums, token) {
       if (!album.upc && data.external_ids && data.external_ids.upc) album.upc = data.external_ids.upc
       if ((!album.tags || album.tags.length === 0) && data.genres && data.genres.length > 0) album.tags = data.genres.map(g => ({ name: g }))
 
-      console.log(`    ✓ Spotify metadata: "${album.title}" (artwork, ${album.tracks ? album.tracks.length + ' tracks' : 'no tracks'})`)
+      console.log(`    ✓ Spotify metadata: "${album.title}" (${album.tracks ? album.tracks.length + ' tracks' : 'no tracks'})`)
     } catch (err) {
       console.warn(`    ⚠ Spotify metadata failed for "${album.title}": ${err.message}`)
     }
@@ -671,4 +635,4 @@ async function fetchArtistAlbumLinks (token, artistUrl) {
   }))
 }
 
-module.exports = { enrichAlbumsWithSpotify, enrichArtistWithSpotify, getAlbumUpcBySpotifyUrl, getAccessToken, fetchArtistAlbums, fetchArtistAlbumLinks, searchArtist, enrichSpotifyOnlyAlbums, getAlbumUpc, searchAlbum, scoreSearchResult, fetchAlbumTrackIsrcs, getArtistImageUrl }
+module.exports = { enrichAlbumsWithSpotify, enrichArtistWithSpotify, getAlbumUpcBySpotifyUrl, getAccessToken, fetchArtistAlbums, fetchArtistAlbumLinks, searchArtist, enrichSpotifyOnlyAlbums, getAlbumUpc, searchAlbum, scoreSearchResult, fetchAlbumTrackIsrcs }

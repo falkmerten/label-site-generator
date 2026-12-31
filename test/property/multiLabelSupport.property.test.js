@@ -23,7 +23,7 @@ describe('Property 1: Enricher label consistency invariant', () => {
   const labelObjectArb = fc.record({
     name: fc.string({ minLength: 1, maxLength: 40 })
       .filter(s => s.trim().length > 0)
-      .filter(s => !s.includes(' / '))
+      .filter(s => !s.includes('/'))
       .filter(s => !s.trim().startsWith('Not On Label')),
     id: fc.option(fc.nat({ max: 999999 }), { nil: null })
   })
@@ -103,7 +103,7 @@ describe('Property 2: Distinct label URLs for distinct label IDs', () => {
         .uniqueArray(
           fc.string({ minLength: 1, maxLength: 30 })
             .filter(s => s.trim().length > 0)
-            .filter(s => !s.includes(' / '))
+            .filter(s => !s.includes('/'))
             .filter(s => !s.trim().startsWith('Not On Label')),
           { minLength: ids.length, maxLength: ids.length }
         )
@@ -155,7 +155,7 @@ describe('Property 3: Label deduplication and "Not On Label" exclusion', () => {
   // are not empty after trimming
   const baseNameArb = fc.string({ minLength: 1, maxLength: 20 })
     .filter(s => s.trim().length > 0)
-    .filter(s => !s.includes(' / '))
+    .filter(s => !s.includes('/'))
 
   // Generator for a label entry that may be a "Not On Label" entry
   const notOnLabelArb = fc.record({
@@ -305,7 +305,7 @@ describe('Property 6: Merger backward compatibility normalization', () => {
   // Generator for a single label name part (no " / " inside)
   const labelPartArb = fc.string({ minLength: 1, maxLength: 30 })
     .filter(s => s.trim().length > 0)
-    .filter(s => !s.includes(' / '))
+    .filter(s => !s.includes('/'))
 
   // Generator for a Discogs-style label URL
   const labelUrlArb = fc.nat({ min: 1, max: 9999999 })

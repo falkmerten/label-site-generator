@@ -6,6 +6,13 @@
 
 ### Unreleased
 
+**Fix: Songlink removed, no Spotify images (LSG-175)**
+
+- Songlink/Odesli closed its keyless API on 31 July 2026; every lookup failed, and `--enrich` retried all albums on every run without finding anything. The step and `src/songlink.js` are removed. `"songlink"` in `source.enrichment` is still accepted so older configs validate, but it does nothing. YouTube Music, iTunes, Deezer and Tidal keep their own lookups; Amazon Music and SoundCloud links come from MusicFetch (optional) or by hand
+- Spotify Developer Terms from 7 January 2027 allow storing only Spotify IDs and URLs. Enrichment no longer fetches Spotify artist images (`_spotifyImageUrl` is cleared from the cache on the next `--enrich`), the build has no Spotify artist-photo fallback, and Spotify-only albums no longer take their cover from Spotify; covers and photos come from Bandcamp or your own files
+- `src/enricher.js`, `src/spotify.js`, `src/assets.js`, `src/generator.js`, `src/merger.js`, `src/configSchema.js`; docs `README.md`, `API-SETUP.md` (Terms note, MusicFetch needs a key), `WORKFLOW.md`, wiki
+- Test fix: the `multiLabelSupport` property test failed now and then because generated names containing "/" fused with the " / " join separator; generators now exclude any "/"
+
 **Project status: active development again (LSG-174)**
 
 - Label Site Generator leaves maintenance mode and is developed further as a full command-line tool; planned are more data sources (Apple Music, SoundCloud, Setlist.fm) and workflow features

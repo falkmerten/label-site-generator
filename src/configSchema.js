@@ -64,7 +64,7 @@ const CONFIG_SCHEMA = {
         enrichment: {
           type: 'array',
           items: { type: 'string', enum: ['spotify', 'songlink', 'youtubeMusic', 'lastfm', 'itunes', 'deezer', 'tidal', 'discogs'] },
-          description: 'Which enrichment sources to enable (default: all for bandcamp, lastfm-only for archive.org)'
+          description: 'Which enrichment sources to enable (default: all for bandcamp, lastfm-only for archive.org). "songlink" is still accepted so older configs validate, but it does nothing (LSG-175)'
         },
         accountType: {
           type: 'string',

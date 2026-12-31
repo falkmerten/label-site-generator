@@ -5,7 +5,7 @@ const path = require('path')
 const https = require('https')
 const http = require('http')
 const { readCache, writeCache } = require('./cache')
-const { enrichAlbumsWithSpotify, enrichArtistWithSpotify, getAccessToken, fetchArtistAlbums, fetchArtistAlbumLinks, enrichSpotifyOnlyAlbums, searchAlbum: searchAlbumSpotify, getArtistImageUrl } = require('./spotify')
+const { enrichAlbumsWithSpotify, enrichArtistWithSpotify, getAccessToken, fetchArtistAlbums, fetchArtistAlbumLinks, enrichSpotifyOnlyAlbums, searchAlbum: searchAlbumSpotify } = require('./spotify')
 const { enrichAlbumsWithItunes } = require('./itunes')
 const { enrichAlbumsWithDeezer } = require('./deezer')
 const { enrichAlbumsWithTidal, enrichArtistWithTidal } = require('./tidal')
@@ -16,7 +16,6 @@ const { extractAlbumId, albumBelongsToArtist } = require('./merger')
 const bandcamp = require('./bandcamp')
 const { withRateLimit } = require('./rateLimiter')
 const { loadConfig, writeConfig } = require('./configLoader')
-const { lookupBySpotifyUrl } = require('./songlink')
 const { searchAlbum: searchAlbumYTMusic } = require('./youtubeMusic')
 const { enrichArtistWithLastfm } = require('./lastfm')
 
@@ -492,13 +491,13 @@ function buildAlbumListFromSpotify (spotifyAlbums, bandcampAlbums, artistName) {
  *
  * Single path:
  *   1. Spotify   → Spotify URL matching (via artist page config or name search)
- *   2. Songlink  → YouTube Music, Amazon Music, SoundCloud, Pandora, Napster
- *   3. YouTube Music → Album search via youtubei API
- *   4. iTunes    → Apple Music URL
- *   5. Deezer    → Deezer URL
- *   6. Tidal     → Tidal URL
- *   7. MusicFetch → Amazon/etc.
- *   8. Discogs   → labels, physical formats
+ *   2. YouTube Music → Album search via youtubei API
+ *   3. iTunes    → Apple Music URL
+ *   4. Deezer    → Deezer URL
+ *   5. Tidal     → Tidal URL
+ *   6. MusicFetch → Amazon/etc.
+ *   7. Discogs   → labels, physical formats
+ *   (Songlink removed: Odesli closed its keyless API on 2026-07-31, LSG-175)
  *
  * @param {string} cachePath
  * @param {string} [contentDir]
@@ -538,7 +537,7 @@ async function enrichCache (cachePath, contentDir = './content', options = {}) {
   const isArchiveSource = v5Config && v5Config.source && v5Config.source.primary === 'archive.org'
   const defaultEnrichment = isArchiveSource
     ? ['lastfm']
-    : ['spotify', 'songlink', 'youtubeMusic', 'lastfm', 'itunes', 'deezer', 'tidal', 'discogs']
+    : ['spotify', 'youtubeMusic', 'lastfm', 'itunes', 'deezer', 'tidal', 'discogs']
   const enabledEnrichment = new Set(
     options.lastfmOnly
       ? ['lastfm']
@@ -736,14 +735,9 @@ async function enrichCache (cachePath, contentDir = './content', options = {}) {
           }
         }
 
-        // 1b. Fetch artist image from Spotify if no local photo
-        if (artistSpotifyUrl && !artist._spotifyImageUrl) {
-          try {
-            await delay(600)
-            const imgUrl = await getArtistImageUrl(spotifyToken, artistSpotifyUrl)
-            if (imgUrl) artist._spotifyImageUrl = imgUrl
-          } catch { /* non-fatal */ }
-        }
+        // 1b. No Spotify artist image: artist images on Spotify are Spotify Content and
+        // may not be stored (Spotify Developer Terms IV.3.1 from 2027-01-07, LSG-175).
+        delete artist._spotifyImageUrl
 
         // 1c. Fetch album links (lightweight — only titles + URLs, no UPC/label)
         if (artistSpotifyUrl && artistSpotifyUrl.includes('/artist/')) {
@@ -774,44 +768,9 @@ async function enrichCache (cachePath, contentDir = './content', options = {}) {
         }
       }
 
-      // ── Songlink gap-fill (YouTube Music, Amazon Music, SoundCloud, Pandora, Napster) ──
-      if (enabledEnrichment.has('songlink')) {
-        const songlinkTargets = ['youtubeMusic', 'amazonMusic', 'soundcloud', 'pandora', 'napster']
-        const songlinkEligible = (artist.albums || []).filter(al => {
-          if (!al.streamingLinks || !al.streamingLinks.spotify) return false
-          if (al.enrichmentChecked && al.enrichmentChecked.songlink === true) return false
-          if (al.upcoming) return false
-          const hasAll = songlinkTargets.every(p => al.streamingLinks && al.streamingLinks[p])
-          if (hasAll) return false
-          return true
-        })
-        if (songlinkEligible.length > 0) {
-          console.log(`  → Songlink gap-fill for ${songlinkEligible.length} album(s)...`)
-          let slProcessed = 0
-          let slLinksFound = 0
-          for (const album of songlinkEligible) {
-            const links = await lookupBySpotifyUrl(album.streamingLinks.spotify)
-            slProcessed++
-            if (links && Object.keys(links).length > 0) {
-              album.streamingLinks = album.streamingLinks || {}
-              for (const [platform, url] of Object.entries(links)) {
-                if (!album.streamingLinks[platform]) {
-                  album.streamingLinks[platform] = url
-                  slLinksFound++
-                }
-              }
-            } else {
-              album.enrichmentChecked = album.enrichmentChecked || {}
-              album.enrichmentChecked.songlink = true
-            }
-            // Save cache every 20 albums during Songlink processing
-            if (slProcessed % 20 === 0) {
-              await writeCache(cachePath, data)
-            }
-          }
-          console.log(`  ✓ Songlink: ${slProcessed} album(s) processed, ${slLinksFound} link(s) found`)
-        }
-      }
+      // Songlink gap-fill removed: Odesli closed its keyless API on 2026-07-31 (every call
+      // 401 PUBLIC_API_ACCESS_DEPRECATED). YouTube Music, iTunes, Deezer and Tidal have their
+      // own lookups below; MusicFetch fills Amazon Music and SoundCloud when configured (LSG-175).
 
       // ── YouTube Music gap-fill ──────────────────────────────────────────────
       if (enabledEnrichment.has('youtubeMusic')) {

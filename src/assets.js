@@ -205,26 +205,6 @@ async function copyAssets (data, contentDir, outputDir, options) {
       if (src) await fs.copyFile(src, path.join(artistOutDir, filename))
     }
 
-    // Artist photo fallback: download from Spotify if no local photo and enrichment provided one
-    if (!artist.photo || artist.photo.startsWith('http')) {
-      const spotifyImgUrl = artist._spotifyImageUrl
-      if (spotifyImgUrl) {
-        const photoPath = path.join(contentDir, artist.slug, 'photo.jpg')
-        let hasLocal = false
-        try { await fs.access(photoPath); hasLocal = true } catch { /* */ }
-        if (!hasLocal) {
-          await fs.mkdir(path.join(contentDir, artist.slug), { recursive: true })
-          const ok = await downloadFile(spotifyImgUrl, photoPath)
-          if (ok) {
-            console.log(`  ✓ Downloaded Spotify artist image for "${artist.name}"`)
-            // Also copy to output
-            await fs.mkdir(artistOutDir, { recursive: true })
-            await fs.copyFile(photoPath, path.join(artistOutDir, 'photo.jpg'))
-          }
-        }
-      }
-    }
-
     // Gallery images
     if (artist.galleryImages && artist.galleryImages.length > 0) {
       const galleryOutDir = path.join(artistOutDir, 'images')

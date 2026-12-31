@@ -302,11 +302,10 @@ Per artist:
 2. Fetch album links from Spotify (1-2 pagination calls, limit=10)
 3. Title-match: BC album ↔ Spotify album (local, Unicode-normalized)
 4. Assign Spotify link to BC album
-5. Songlink gap-fill (YouTube Music, Amazon Music, SoundCloud, Pandora, Napster)
-6. Further link sources: YouTube Music, iTunes, Deezer, Tidal (Tidal needs credentials)
-7. Discogs (only if "discogs" in stores): physical formats, sell links
-8. Last.fm: artist bio, listener stats, genre tags, similar artists
-9. Save Spotify URL to config.json (write-back)
+5. Further link sources: YouTube Music, iTunes, Deezer, Tidal (Tidal needs credentials), MusicFetch (optional)
+6. Discogs (only if "discogs" in stores): physical formats, sell links
+7. Last.fm: artist bio, listener stats, genre tags, similar artists
+8. Save Spotify URL to config.json (write-back)
 ```
 
 Already-enriched albums are skipped unless `--force` is given. `--tidal-only` re-checks Tidal links only.

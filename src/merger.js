@@ -194,7 +194,6 @@ async function mergeData (rawData, content) {
           discoveryLinks: artist.discoveryLinks || null,
           eventLinks: artist.eventLinks || null,
           events: deduplicateEvents(artist.events || []),
-          _spotifyImageUrl: artist._spotifyImageUrl || null,
           slug: artistSlug,
           albums
         }
@@ -361,7 +360,6 @@ async function mergeData (rawData, content) {
         discoveryLinks: artist.discoveryLinks || null,
         eventLinks: artist.eventLinks || null,
         events: deduplicateEvents(artist.events || []),
-        _spotifyImageUrl: artist._spotifyImageUrl || null,
         slug: artistSlug,
         albums
       }

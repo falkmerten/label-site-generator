@@ -16,7 +16,7 @@
 - **Single config file**: All content configuration in `content/config.json` (auto-generated on first run)
 - **Multiple data sources**: Bandcamp (default), Internet Archive (CC-licensed catalogs)
 - Streaming link enrichment (Spotify, Apple Music, Deezer, Tidal, YouTube Music, Amazon Music)
-- Automatic gap-fill via Songlink/Odesli (no API key needed)
+- Automatic gap-fill via YouTube Music, iTunes and Deezer (no API key needed), MusicFetch optional
 - Artist metadata from Last.fm (bios, listener stats, tags, similar artists)
 - Physical release data from Discogs (Vinyl, CD, Cassette, sell links)
 - Tour dates from Bandsintown (automatic, no API key needed)
@@ -138,10 +138,10 @@ Run `node generate.js --help` for the full list.
 
 The enrichment pipeline adds streaming links and metadata to your albums:
 
-**Spotify** → **Songlink/Odesli** → **YouTube Music** → **Last.fm** → **iTunes/Deezer/Tidal** → **Discogs**
+**Spotify** → **YouTube Music** → **Last.fm** → **iTunes/Deezer/Tidal** → **Discogs**
 
 - **Spotify** (requires API key) — Spotify, Apple Music, Deezer links
-- **Songlink/Odesli** (automatic, no key) — YouTube Music, Amazon Music, SoundCloud, Pandora, Napster
+- **MusicFetch** (optional, RapidAPI key) — Amazon Music, SoundCloud and other links
 - **YouTube Music** (automatic, no key) — YouTube Music search fallback
 - **Last.fm** (requires API key, free) — Artist bios, listener stats, genre tags, similar artists
 - **Discogs** (requires token) — Physical formats, sell links
@@ -183,7 +183,6 @@ Generates the site, syncs `dist/` to S3, and invalidates CloudFront. Requires `A
 | `src/archive.js` | Internet Archive data source |
 | `src/enricher.js` | Enrichment pipeline (Spotify/Last.fm/Discogs) |
 | `src/lastfm.js` | Last.fm API (bios, tags, listener stats, similar artists) |
-| `src/songlink.js` | Odesli API gap-fill (YouTube Music, Amazon, etc.) |
 | `src/youtubeMusic.js` | YouTube Music album search |
 | `src/bandsintown.js` | Bandsintown API (live events, fan engagement) |
 | `src/sync.js` | Workspace sync (S3 upload/download) |
