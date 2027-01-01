@@ -11,6 +11,17 @@
 const readline = require('readline')
 
 /**
+ * True when a person can answer prompts: stdin is a terminal and CI is not set.
+ * Without a terminal, readline never answers and the process would end silently
+ * mid-run (LSG-188), so callers must take the default instead of asking.
+ *
+ * @returns {boolean}
+ */
+function isInteractive () {
+  return Boolean(process.stdin.isTTY) && !process.env.CI
+}
+
+/**
  * Asks a single question and resolves with the (untrimmed) answer. Opens and
  * closes its own readline interface, so it is safe to call standalone.
  *
@@ -46,4 +57,4 @@ async function withPrompt (fn) {
   }
 }
 
-module.exports = { ask, withPrompt }
+module.exports = { ask, withPrompt, isInteractive }

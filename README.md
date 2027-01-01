@@ -49,7 +49,7 @@ The interactive onboarding asks for your data source:
 
 After source selection, the generator detects your account type, asks a few questions (theme, extra artists), scrapes your catalog, creates `content/config.json`, and builds a complete website to `dist/`.
 
-Use `--yes` to skip prompts (non-interactive mode, requires `BANDCAMP_URL` in `.env`).
+Use `--yes` to skip prompts (non-interactive mode, requires `BANDCAMP_URL` in `.env`). Without a terminal (CI, cron, piped input) the generator behaves as if `--yes` were given, except `--scrape --full`, which still needs `--yes`.
 
 ---
 

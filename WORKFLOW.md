@@ -31,7 +31,7 @@ Triggered when there is no `cache.json` and no `content/config.json`.
 3. Summary (what was detected, what is missing, next steps)
 ```
 
-`--yes` / `-y` skips every prompt and uses the defaults. `--theme <name>` only skips the theme prompt.
+`--yes` / `-y` skips every prompt and uses the defaults. `--theme <name>` only skips the theme prompt. Without a terminal (CI, cron, piped input) the generator behaves as if `--yes` were given, except `--scrape --full`, which still needs `--yes`.
 
 **Recovery:** if a previous first run was aborted after the scrape (cache exists, no `config.json`), the next run asks only the theme prompt and generates `config.json` from the cache.
 

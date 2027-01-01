@@ -44,7 +44,7 @@ async function scrapeToCache({ labelUrl, cachePath, contentDir, nonInteractive =
   const oldData = await readCache(cachePath);
   let rawData;
   try {
-    rawData = await scrapeLabel(labelUrl, apiCredentials, contentDir, { _nonInteractive: nonInteractive });
+    rawData = await scrapeLabel(labelUrl, apiCredentials, contentDir, { _nonInteractive: nonInteractive || !require('./prompt').isInteractive() });
   } catch (err) {
     console.error('[generator] Fatal: Bandcamp scrape failed.');
     throw err;
@@ -80,6 +80,8 @@ async function scrapeToCache({ labelUrl, cachePath, contentDir, nonInteractive =
 async function generate(options) {
   const startTime = Date.now();
   const opts = { ...DEFAULTS, ...options };
+  // No terminal (CI, pipe): never ask, take the defaults (LSG-188)
+  if (!require('./prompt').isInteractive()) opts._nonInteractive = true;
   const { outputDir, contentDir, cachePath, refresh } = opts;
 
   // Load unified config (config.json > legacy files > null for first run)

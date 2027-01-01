@@ -85,7 +85,7 @@ Deprecated (still work):
  */
 async function confirmFullScrape(v5) {
   if (v5 && v5._nonInteractive) return true;
-  if (!process.stdin.isTTY || process.env.CI) {
+  if (!require('./src/prompt').isInteractive()) {
     console.error('--scrape --full overwrites Bandcamp fields in the cache. Non-interactive: add --yes.');
     return false;
   }

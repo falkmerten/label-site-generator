@@ -6,6 +6,12 @@
 
 ### Unreleased
 
+**Fix: runs without a terminal, Font Awesome from any folder (LSG-188)**
+
+- Without a terminal (CI, cron, piped input) the generator no longer stops at a question: the run ended silently with exit 0 at the Bandcamp catalogue CSV question and nothing was scraped. It now takes the defaults, as with `--yes`; `--scrape --full` still needs `--yes` (`src/prompt.js` `isInteractive`, `src/generator.js`, `generate.js`)
+- Font Awesome is found from the generator's own install, so `node /path/to/generate.js` run from another folder copies the icons (`src/assets.js`)
+- Test `test/unit/nonInteractive.test.js`; docs README, WORKFLOW, wiki Getting-Started
+
 **Chore: placeholders instead of real names in code and tests (LSG-189)**
 
 - Tests and code comments used real artist and label names; they now use placeholders ("Artist Name", "Your Label", example URLs). Test behaviour is unchanged
