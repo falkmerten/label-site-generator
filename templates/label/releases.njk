@@ -14,7 +14,7 @@
   "@type": "CollectionPage",
   "name": "Releases",
   "description": "All releases on {{ labelName }}"{% if canonicalUrl %},
-  "url": {{ canonicalUrl | dump | safe }}{% endif %}
+  "url": {{ canonicalUrl | jsonld | safe }}{% endif %}
 }
 </script>
 {% endblock %}

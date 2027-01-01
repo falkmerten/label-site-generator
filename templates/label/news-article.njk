@@ -23,15 +23,15 @@
 {
   "@context": "https://schema.org",
   "@type": "NewsArticle",
-  "headline": {{ article.title | dump | safe }},
-  "description": {{ article.excerpt | dump | safe }},
+  "headline": {{ article.title | jsonld | safe }},
+  "description": {{ article.excerpt | jsonld | safe }},
   "datePublished": "{{ article.date }}"{% if siteUrl %},
-  "url": {{ (siteUrl + 'news/' + article.slug + '/') | dump | safe }}{% endif %}{% if article.imageUrl %},
-  "image": {% if article.imageUrl | isLocal %}{{ (siteUrl + 'news/' + article.slug + '/' + article.imageUrl) | dump | safe }}{% else %}{{ article.imageUrl | dump | safe }}{% endif %}{% endif %},
+  "url": {{ (siteUrl + 'news/' + article.slug + '/') | jsonld | safe }}{% endif %}{% if article.imageUrl %},
+  "image": {% if article.imageUrl | isLocal %}{{ (siteUrl + 'news/' + article.slug + '/' + article.imageUrl) | jsonld | safe }}{% else %}{{ article.imageUrl | jsonld | safe }}{% endif %}{% endif %},
   "publisher": {
     "@type": "Organization",
-    "name": {{ labelName | dump | safe }}{% if siteUrl %},
-    "url": {{ siteUrl | dump | safe }}{% endif %}
+    "name": {{ labelName | jsonld | safe }}{% if siteUrl %},
+    "url": {{ siteUrl | jsonld | safe }}{% endif %}
   }
 }
 </script>

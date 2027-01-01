@@ -24,10 +24,10 @@ afterEach(() => {
 describe('applyConfigToEnv', () => {
   test('copies site and newsletter settings from config.json', () => {
     applyConfigToEnv({
-      site: { name: 'Aenaos', url: 'https://example.com/' },
+      site: { name: 'Your Label', url: 'https://example.com/' },
       newsletter: { provider: 'keila', actionUrl: 'https://keila.example.com', formId: 'nfrm_1', autoCampaign: false }
     })
-    expect(process.env.SITE_NAME).toBe('Aenaos')
+    expect(process.env.SITE_NAME).toBe('Your Label')
     expect(process.env.SITE_URL).toBe('https://example.com/')
     expect(process.env.NEWSLETTER_PROVIDER).toBe('keila')
     expect(process.env.NEWSLETTER_KEILA_FORM_ID).toBe('nfrm_1')

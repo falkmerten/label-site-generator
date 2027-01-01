@@ -1450,3 +1450,17 @@ main { min-height: 60vh; }
 .kg-image-card figcaption { text-align: center; font-size: 0.85em; opacity: 0.7; margin-top: 0.5em; }
 .kg-embed-card { margin: 1.5em 0; }
 .kg-embed-card iframe { max-width: 100%; }
+
+/* Live history (concert archive, LSG-185) */
+.live-history { margin-top: 2rem; }
+.live-history summary { cursor: pointer; list-style: none; display: flex; align-items: baseline; gap: 0.75rem; flex-wrap: wrap; border-bottom: 2px solid var(--text); padding-bottom: 0.5rem; margin-bottom: 1rem; }
+.live-history summary::-webkit-details-marker { display: none; }
+.live-history summary h2 { display: inline; font-size: 1.1rem; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; margin: 0; }
+.live-history summary::after { content: '+'; margin-left: auto; font-weight: 700; }
+.live-history details[open] summary::after { content: '\2212'; }
+.live-history-summary { color: var(--secondary); font-size: 0.9rem; }
+.live-history-year { font-size: 1rem; margin: 1.25rem 0 0.5rem; }
+.live-history-list { list-style: none; margin: 0; padding: 0; }
+.live-history-list li { padding: 0.35rem 0; border-bottom: 1px solid var(--line); font-size: 0.95rem; }
+.live-history-list .event-date { display: inline-block; min-width: 7.5rem; color: var(--secondary); }
+.live-history-note { color: var(--secondary); }

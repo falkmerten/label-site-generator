@@ -97,6 +97,7 @@ describe('transformEvent', () => {
     const result = transformEvent(raw)
 
     expect(result).toEqual({
+      eventId: null,
       date: '2026-06-15',
       name: null,
       type: null,
@@ -109,6 +110,13 @@ describe('transformEvent', () => {
       offers: [{ type: 'Tickets', url: 'https://tickets.example.com', status: 'available' }],
       source: 'bandsintown'
     })
+  })
+
+  test('keeps the Bandsintown id and marks festivals by festival_start_date (LSG-185)', () => {
+    const r = transformEvent({ id: 42, datetime: '2026-08-10T14:00:00', festival_start_date: '2026-08-10', title: 'Festival Name', venue: {} })
+    expect(r.eventId).toBe('42')
+    expect(r.type).toBe('festival')
+    expect(r.name).toBe('Festival Name')
   })
 
   test('sets source to "bandsintown" always', () => {
@@ -165,20 +173,20 @@ describe('fetchArtistInfo', () => {
   test('constructs correct API path with URL-encoded artist name', async () => {
     setupHttps(200, { tracker_count: 42, upcoming_event_count: 3 })
 
-    await fetchArtistInfo("Fernando's Eyes", 'test-app-id')
+    await fetchArtistInfo("Artist's Name", 'test-app-id')
 
     const callOpts = https.get.mock.calls[0][0]
     expect(callOpts.hostname).toBe('rest.bandsintown.com')
-    expect(callOpts.path).toBe("/artists/Fernando's%20Eyes?app_id=test-app-id")
+    expect(callOpts.path).toBe("/artists/Artist's%20Name?app_id=test-app-id")
   })
 
   test('uses id_ prefix when artistId is provided', async () => {
     setupHttps(200, { tracker_count: 10, upcoming_event_count: 1 })
 
-    await fetchArtistInfo("Fernando's Eyes", 'test-app-id', '15641621')
+    await fetchArtistInfo("Artist's Name", 'test-app-id', '12345678')
 
     const callOpts = https.get.mock.calls[0][0]
-    expect(callOpts.path).toBe('/artists/id_15641621?app_id=test-app-id')
+    expect(callOpts.path).toBe('/artists/id_12345678?app_id=test-app-id')
   })
 
   test('returns trackerCount and upcomingEventCount on success', async () => {
@@ -245,19 +253,19 @@ describe('fetchArtistEvents', () => {
   test('constructs correct API path for events endpoint', async () => {
     setupHttps(200, [])
 
-    await fetchArtistEvents("Fernando's Eyes", 'test-app-id')
+    await fetchArtistEvents("Artist's Name", 'test-app-id')
 
     const callOpts = https.get.mock.calls[0][0]
-    expect(callOpts.path).toBe("/artists/Fernando's%20Eyes/events?app_id=test-app-id")
+    expect(callOpts.path).toBe("/artists/Artist's%20Name/events?app_id=test-app-id")
   })
 
   test('uses id_ prefix for events when artistId is provided', async () => {
     setupHttps(200, [])
 
-    await fetchArtistEvents("Fernando's Eyes", 'test-app-id', '15641621')
+    await fetchArtistEvents("Artist's Name", 'test-app-id', '12345678')
 
     const callOpts = https.get.mock.calls[0][0]
-    expect(callOpts.path).toBe('/artists/id_15641621/events?app_id=test-app-id')
+    expect(callOpts.path).toBe('/artists/id_12345678/events?app_id=test-app-id')
   })
 
   test('returns transformed events on success', async () => {

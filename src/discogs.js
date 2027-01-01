@@ -190,7 +190,7 @@ async function lookupRelease (token, upc, artistName, albumTitle, catalogNumber)
     const rArtist = normalise(parts.length > 1 ? parts[0] : '')
     const rAlbum = normalise(parts.length > 1 ? parts.slice(1).join(' - ') : r.title || '')
 
-    // For very short artist names (e.g. "S" from "(((S)))"), require exact artist match
+    // For very short artist names (e.g. "S" from "(((X)))"), require exact artist match
     const artistMatch = targetArtist.length <= 2
       ? rArtist === targetArtist
       : (!rArtist || rArtist.includes(targetArtist) || targetArtist.includes(rArtist))

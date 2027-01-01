@@ -10,6 +10,9 @@ const { assignSlugs, toSlug } = require('./slugs');
 const { renderSite } = require('./renderer');
 const { copyAssets, downloadFile } = require('./assets');
 const { generateRedirects } = require('./redirects');
+const { mergeBandLinksIntoSocial } = require('./socialLinks');
+const { loadOwnShows, withOwnShows, groupByYear } = require('./liveHistory');
+const { getReleaseOverrides, applyReleaseOverrides } = require('./releaseOverrides');
 const { fetchAllArtists } = require('./bandsintown');
 const { loadConfig } = require('./configLoader');
 const { getSiteConfig } = require('./configLoader');
@@ -25,12 +28,17 @@ const DEFAULTS = {
 };
 
 /**
- * Full Bandcamp scrape into the cache. Enrichment data from the previous cache
- * (streaming links, UPCs, Discogs/Last.fm data, slugs) is carried over, so a
- * re-scrape never wipes the results of --enrich.
+ * Bandcamp scrape of the whole label into the cache.
+ *
+ * mode 'refresh' (default, LSG-179): Bandcamp only adds (new releases and artists, empty
+ * fields, appended tracks); every other Bandcamp change goes to content/deviations.json.
+ * mode 'full' (`--scrape --full`): Bandcamp overwrites its fields; enrichment data from the
+ * previous cache (streaming links, UPCs, Discogs/Last.fm data, slugs, track ISRCs) is carried
+ * over, so a re-scrape never wipes the results of --enrich.
+ * Without a previous cache both modes write the fresh scrape.
  * @returns {Promise<object>} the new cache data
  */
-async function scrapeToCache({ labelUrl, cachePath, contentDir, nonInteractive = false }) {
+async function scrapeToCache({ labelUrl, cachePath, contentDir, nonInteractive = false, mode = 'refresh' }) {
   const { preserveEnrichment } = require('./refreshArtist');
   const apiCredentials = {
     clientId: process.env.BANDCAMP_CLIENT_ID,
@@ -39,14 +47,29 @@ async function scrapeToCache({ labelUrl, cachePath, contentDir, nonInteractive =
   const oldData = await readCache(cachePath);
   let rawData;
   try {
-    rawData = await scrapeLabel(labelUrl, apiCredentials, contentDir, { _nonInteractive: nonInteractive });
+    rawData = await scrapeLabel(labelUrl, apiCredentials, contentDir, { _nonInteractive: nonInteractive || !require('./prompt').isInteractive() });
   } catch (err) {
     console.error('[generator] Fatal: Bandcamp scrape failed.');
     throw err;
   }
-  if (oldData) {
+  if (oldData && mode === 'full') {
     const kept = preserveEnrichment(oldData, rawData);
-    console.log(`Kept enrichment data for ${kept.artists} artist(s), ${kept.albums} album(s) from previous cache.`);
+    console.log(`Kept enrichment data for ${kept.artists} artist(s), ${kept.albums} album(s) from previous cache (full re-scrape).`);
+    if (kept.retainedAlbums || kept.retainedArtists) {
+      console.warn(`[warn] Kept ${kept.retainedAlbums} album(s) and ${kept.retainedArtists} artist(s) the scrape did not return (marked missingSince, review with --cleanup).`);
+    }
+  } else if (oldData) {
+    const { refreshCache } = require('./refreshMerge');
+    const deviations = require('./deviations');
+    const { assignSlugs } = require('./slugs');
+    const r = refreshCache(oldData, rawData);
+    rawData = r.cache;
+    rawData.artists = assignSlugs(rawData.artists);
+    for (const a of r.added) console.log(`  + new: ${a.artist} / ${a.title}`);
+    const m = deviations.merge(deviations.load(contentDir), r.deviations, r.artists);
+    deviations.save(contentDir, m.list);
+    const open = m.list.entries.filter(e => e.status === 'open').length;
+    console.log(`Refresh: ${r.added.length} added, ${r.notes.length} filled/updated note(s); deviations ${m.opened} new, ${m.resolved} resolved, ${open} open (node generate.js --deviations).`);
   }
   await writeCache(cachePath, rawData);
   console.log(`Cache written to ${cachePath}`);
@@ -60,6 +83,8 @@ async function scrapeToCache({ labelUrl, cachePath, contentDir, nonInteractive =
 async function generate(options) {
   const startTime = Date.now();
   const opts = { ...DEFAULTS, ...options };
+  // No terminal (CI, pipe): never ask, take the defaults (LSG-188)
+  if (!require('./prompt').isInteractive()) opts._nonInteractive = true;
   const { outputDir, contentDir, cachePath, refresh } = opts;
 
   // Load unified config (config.json > legacy files > null for first run)
@@ -427,7 +452,7 @@ async function generate(options) {
   }
 
   if (rawData === null && !iaPrimaryMode) {
-    rawData = await scrapeToCache({ labelUrl, cachePath, contentDir, nonInteractive: opts._nonInteractive });
+    rawData = await scrapeToCache({ labelUrl, cachePath, contentDir, nonInteractive: opts._nonInteractive, mode: opts.scrapeMode || 'refresh' });
   }
 
   // Step 3b-IA: Internet Archive integration (secondary/archive modes)
@@ -651,15 +676,14 @@ async function generate(options) {
       try { await fs.access(photoPath); hasPhoto = true } catch { /* */ }
       if (hasPhoto) continue
 
-      // Priority: Spotify image (higher quality) > Bandcamp coverImage
-      const imageUrl = artist._spotifyImageUrl || artist.coverImage
+      // Bandcamp artist image only; Spotify images may not be stored (LSG-175)
+      const imageUrl = artist.coverImage
       if (!imageUrl || !imageUrl.startsWith('http')) continue
 
       await fs.mkdir(path.join(contentDir, slug), { recursive: true })
       const ok = await downloadFile(imageUrl, photoPath)
       if (ok) {
-        const source = artist._spotifyImageUrl ? 'Spotify' : 'Bandcamp'
-        console.log(`  ✓ Downloaded ${source} artist photo for "${artist.name}"`)
+        console.log(`  ✓ Downloaded Bandcamp artist photo for "${artist.name}"`)
       }
     }
   }
@@ -702,8 +726,29 @@ async function generate(options) {
     }
   }
 
-  // Step 6: Assign slugs
-  mergedData.artists = assignSlugs(mergedData.artists);
+  // Step 6: Assign slugs (manual per-release corrections first, LSG-181)
+  const releaseOverrides = getReleaseOverrides(config);
+  mergedData.artists = assignSlugs(applyReleaseOverrides(mergedData.artists, releaseOverrides), { releaseOverrides });
+
+  // Old public URLs of releases whose slug was changed by an override get a redirect page
+  // (written in Step 10). An old slug that another current release of the artist uses is a
+  // real page of this build and gets no redirect.
+  const slugRedirects = {};
+  for (const artist of mergedData.artists) {
+    const currentSlugs = new Set((artist.albums || []).map(a => a.slug));
+    for (const album of artist.albums || []) {
+      for (const previous of album.previousSlugs || []) {
+        if (!previous || previous === album.slug) continue;
+        if (currentSlugs.has(previous)) {
+          console.warn(`[redirects] Old slug "${artist.slug}/${previous}" is used by another release — no redirect.`);
+          continue;
+        }
+        // artist mode: release pages live at /releases/{slug}/, label mode under the artist
+        const base = siteMode === 'artist' ? '/releases' : `/artists/${artist.slug}`;
+        slugRedirects[`${base}/${previous}/`] = `${base}/${album.slug}/`;
+      }
+    }
+  }
 
   // Apply exclusion model from config
   if (config && config.artists) {
@@ -738,6 +783,17 @@ async function generate(options) {
     }
   }
 
+  // Step 6a: Bandcamp band links into socialLinks before Bandsintown fills gaps,
+  // so Bandcamp wins over Bandsintown (LSG-184)
+  for (const artist of mergedData.artists || []) mergeBandLinksIntoSocial(artist);
+
+  // Step 6a2: concert archive for the artist page: Bandsintown past events (cache, filled by
+  // --sync-live-history) plus the artist's own shows from content/{artist}/live-history.json (LSG-185)
+  for (const artist of mergedData.artists || []) {
+    const shows = withOwnShows(artist.pastEvents, loadOwnShows(contentDir, artist.slug))
+    if (shows.length) artist.liveHistory = groupByYear(shows)
+  }
+
   // Step 6b: Fetch Bandsintown data (build-time, not cached)
   console.log('Fetching Bandsintown data...');
   await fetchAllArtists(mergedData, content);
@@ -767,7 +823,7 @@ async function generate(options) {
   await optimizeImages(outputDir);
 
   // Step 10: Generate redirects
-  await generateRedirects(contentDir, outputDir);
+  await generateRedirects(contentDir, outputDir, slugRedirects);
 
   // Step 11: Print summary
   const allArtists = (mergedData.artists || []).filter(a => a.name.toLowerCase() !== 'various artists');

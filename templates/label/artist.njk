@@ -37,17 +37,17 @@
 {
   "@context": "https://schema.org",
   "@type": "MusicGroup",
-  "name": {{ artist.name | dump | safe }},
-  {% if artist.description %}"description": {{ artist.description | dump | safe }},{% endif %}
-  {% if canonicalUrl %}"url": {{ canonicalUrl | dump | safe }},{% endif %}
-  {% if artist.streamingLinks and artist.streamingLinks.spotify %}"sameAs": [{{ artist.streamingLinks.spotify | dump | safe }}],{% endif %}
+  "name": {{ artist.name | jsonld | safe }},
+  {% if artist.description %}"description": {{ artist.description | jsonld | safe }},{% endif %}
+  {% if canonicalUrl %}"url": {{ canonicalUrl | jsonld | safe }},{% endif %}
+  {% if artist.streamingLinks and artist.streamingLinks.spotify %}"sameAs": [{{ artist.streamingLinks.spotify | jsonld | safe }}],{% endif %}
   "album": [
     {% for album in artist.albums %}
     {
       "@type": "MusicAlbum",
-      "name": {{ album.title | dump | safe }}{% if album.releaseDate %},
+      "name": {{ album.title | jsonld | safe }}{% if album.releaseDate %},
       "datePublished": "{{ album.releaseDate | truncate(10, true, '') }}"{% endif %}{% if siteUrl %},
-      "url": {{ (siteUrl + 'artists/' + artist.slug + '/' + album.slug + '/') | dump | safe }}{% endif %}
+      "url": {{ (siteUrl + 'artists/' + artist.slug + '/' + album.slug + '/') | jsonld | safe }}{% endif %}
     }{% if not loop.last %},{% endif %}
     {% endfor %}
   ]
@@ -287,13 +287,28 @@
       {% set sources = [] %}
       {% if hasBandsintownEvent %}{% set sources = sources.concat([{name: 'Bandsintown', url: 'https://www.bandsintown.com/'}]) %}{% endif %}
       {% if hasSongkick %}{% endif %}
-      {% if sources.length == 0 %}{% set sources = [{name: 'Soundcharts', url: 'https://soundcharts.com/'}] %}{% endif %}
-      <p class="events-attribution">Event data by {% for src in sources %}<a href="{{ src.url }}" target="_blank" rel="noopener noreferrer">{{ src.name }}</a>{% if not loop.last %} &amp; {% endif %}{% endfor %}</p>
+      {% if sources.length %}<p class="events-attribution">Event data by {% for src in sources %}<a href="{{ src.url }}" target="_blank" rel="noopener noreferrer">{{ src.name }}</a>{% if not loop.last %} &amp; {% endif %}{% endfor %}</p>{% endif %}
       {% if artist.eventLinks %}
         <div class="event-more-links">
           {% if artist.eventLinks.bandsintown %}<a href="{{ artist.eventLinks.bandsintown }}" target="_blank" rel="noopener noreferrer">More dates on Bandsintown</a>{% endif %}
         </div>
       {% endif %}
+    </section>
+    {% endif %}
+
+    {% if artist.liveHistory and artist.liveHistory.total %}
+    <section class="live-history">
+      <details>
+        <summary><h2>Live History</h2> <span class="live-history-summary">{{ artist.liveHistory.total }} show{% if artist.liveHistory.total != 1 %}s{% endif %}{% if artist.liveHistory.countries > 1 %} in {{ artist.liveHistory.countries }} countries{% endif %}{% if artist.liveHistory.since %} since {{ artist.liveHistory.since }}{% endif %}</span></summary>
+        {% for y in artist.liveHistory.years %}
+        <h3 class="live-history-year">{{ y.year }}</h3>
+        <ul class="live-history-list">
+          {% for s in y.shows %}
+          <li><span class="event-date">{{ s.date | showDate(s.approx) }}</span> {% if s.festival %}<span class="event-name">{{ s.festival }}</span>{% if s.venue and s.venue != s.festival %} · {% endif %}{% endif %}{% if s.venue and s.venue != s.festival %}<span class="event-venue">{{ s.venue }}</span>{% endif %}{% if s.city or s.country %} · <span class="event-location">{{ s.city }}{% if s.city and s.country %}, {% endif %}{{ s.country }}</span>{% endif %}{% if s.note %} <span class="live-history-note">({{ s.note }})</span>{% endif %}</li>
+          {% endfor %}
+        </ul>
+        {% endfor %}
+      </details>
     </section>
     {% endif %}
 

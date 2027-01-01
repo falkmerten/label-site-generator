@@ -51,7 +51,7 @@ function _nextResetTime () {
 /**
  * Resolves a YouTube @handle to a channel ID using the YouTube Data API.
  * @param {string} apiKey
- * @param {string} handle - e.g. "@aenaosrecords"
+ * @param {string} handle - e.g. "@yourlabel"
  * @returns {Promise<string|null>} Channel ID (UCxxxx) or null
  */
 async function resolveHandle (apiKey, handle) {

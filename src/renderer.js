@@ -3,6 +3,9 @@
 const fs = require('fs/promises');
 const path = require('path');
 const nunjucks = require('nunjucks');
+const { registerFilters } = require('./templateFilters');
+const { externalLinksInNewTab, neutraliseUnsafeUrls } = require('./externalLinks');
+const { labelLlmsTxt } = require('./llmsTxt');
 const { renderMarkdown } = require('./markdown');
 
 // Provider configuration map — add new providers here
@@ -133,110 +136,14 @@ async function renderSite(data, pages, outputDir, labelName, newsArticles, optio
   }
   const env = nunjucks.configure(searchPaths, { autoescape: true, noCache: true });
 
-  // Custom filter: check if a URL is a local file (not http/https)
-  env.addFilter('isLocal', (url) => url && !url.startsWith('http'));
+  // Every rendered page: script-scheme URLs neutralised, external links in a new tab (LSG-184)
+  let ownHost = null;
+  try { ownHost = siteUrl && /^https?:/i.test(siteUrl) ? new URL(siteUrl).host : null } catch { ownHost = null }
+  const renderTemplate = env.render.bind(env);
+  env.render = (name, ctx) => externalLinksInNewTab(neutraliseUnsafeUrls(renderTemplate(name, ctx)), ownHost);
 
-  // Custom filter: convert image path to WebP equivalent
-  env.addFilter('toWebp', (url) => url ? url.replace(/\.(jpg|jpeg|png)$/i, '.webp') : url);
-
-  // Custom filter: convert image path to mobile WebP variant
-  env.addFilter('toMobileWebp', (url) => url ? url.replace(/\.(jpg|jpeg|png)$/i, '-mobile.webp') : url);
-
-  // Custom filter: URL-encode a string
-  env.addFilter('urlencode', (str) => encodeURIComponent(str || ''));
-
-  // Custom filter: resolve store URL template with artist and album name
-  env.addFilter('storeUrl', (template, artistName, albumTitle) => {
-    return (template || '')
-      .replace(/\{artist\}/g, encodeURIComponent(artistName || ''))
-      .replace(/\{album\}/g, encodeURIComponent(albumTitle || ''))
-  });
-
-  // Custom filter: build search URL for extra stores (content/stores.json)
-  env.addFilter('extraStoreSearchUrl', (store, artistName, albumTitle) => {
-    if (!store || !store.url) return '#'
-    const params = store.params || {}
-    const qs = Object.entries(params).map(([k, v]) => {
-      const val = (v || '')
-        .replace(/\{artist\}/g, artistName || '')
-        .replace(/\{album\}/g, albumTitle || '')
-      return encodeURIComponent(k) + '=' + encodeURIComponent(val)
-    }).join('&')
-    return store.url + (qs ? '?' + qs : '')
-  });
-
-  // Custom filter: compute available format labels for an album card
-  // Digital is always included. Physical formats (Vinyl, CD etc.) are prepended if available.
-  // Label name is appended if present.
-  env.addFilter('availableFormats', (album) => {
-    const physical = album.physicalFormats || []
-    const formats = []
-    if (physical.includes('Vinyl')) formats.push('Vinyl')
-    if (physical.includes('CD')) formats.push('CD')
-    if (physical.includes('Cassette')) formats.push('Cassette')
-    if (physical.includes('Box Set')) formats.push('Box Set')
-    // Only show "Digital" if there are also physical formats (otherwise it's redundant)
-    if (formats.length > 0) formats.push('Digital')
-    let result = formats.join(', ')
-    if (album.labelName) {
-      result = result ? result + ' — ' + album.labelName : album.labelName
-    }
-    return result
-  });
-  env.addFilter('youtubeId', (url) => {
-    if (!url) return ''
-    const m = url.match(/(?:youtube\.com\/watch\?v=|youtu\.be\/)([A-Za-z0-9_-]{11})/)
-    return m ? m[1] : ''
-  });
-
-  // Custom filter: convert newlines to <br> tags (handles \r\n and \n)
-  env.addFilter('nl2br', (str) => str ? str.replace(/\r\n|\r|\n/g, '<br>') : '');
-
-  // Custom filter: format ISO date string to readable date
-  env.addFilter('formatDate', (iso) => {
-    if (!iso) return '';
-    return new Date(iso).toLocaleDateString('en-GB', { year: 'numeric', month: 'long', day: 'numeric' });
-  });
-
-  // Alias for formatDate (used by some custom templates)
-  env.addFilter('dateFormat', (iso) => {
-    if (!iso) return '';
-    return new Date(iso).toLocaleDateString('en-GB', { year: 'numeric', month: 'long', day: 'numeric' });
-  });
-
-  // Custom filter: format number with locale separators (e.g. 1,234,567)
-  env.addFilter('localeNumber', (num) => {
-    if (num == null) return '';
-    return Number(num).toLocaleString('en');
-  });
-
-  // Custom filter: check if a date is in the future (for pre-orders / coming soon)
-  env.addFilter('isFuture', (iso) => {
-    if (!iso) return false
-    return new Date(iso) > new Date()
-  });
-
-  // Custom filter: normalize credits text (slash-based → dash-based, clean whitespace)
-  env.addFilter('formatCredits', (text) => {
-    if (!text) return ''
-    return text
-      .split('\n')
-      .map(line => {
-        // Don't touch lines containing URLs
-        if (line.includes('http://') || line.includes('https://') || line.includes('www.')) return line.trim()
-        // Normalize "Name / role" or "Name /role" or "Name/ role" → "Name — role"
-        // Only replace slashes surrounded by word characters (not in paths)
-        line = line.replace(/(\w)\s*\/\s*(\w)/g, '$1 — $2')
-        // Normalize "Role: Name" → "Name — Role" (e.g. "Master: Tommy Steuer")
-        const colonMatch = line.match(/^(Master(?:ing)?|Mix(?:ed|ing)?|Record(?:ed|ing)?|Produc(?:ed|tion|er))\s*:\s*(.+)$/i)
-        if (colonMatch) {
-          line = colonMatch[2] + ' — ' + colonMatch[1]
-        }
-        return line.trim()
-      })
-      .filter(line => line.length > 0)
-      .join('\n')
-  });
+  // Nunjucks filters (src/templateFilters.js, LSG-187)
+  registerFilters(env);
 
   let count = 0;
 
@@ -669,6 +576,25 @@ async function renderSite(data, pages, outputDir, labelName, newsArticles, optio
   const robotsLines = ['User-agent: *', 'Allow: /'];
   if (siteUrl) robotsLines.push(`Sitemap: ${siteUrl}sitemap.xml`);
   await fs.writeFile(path.join(outputDir, 'robots.txt'), robotsLines.join('\n') + '\n', 'utf8');
+
+  // --- llms.txt (LSG-186): summary for language models, label mode only ---
+  if (siteUrl && /^https?:/i.test(siteUrl) && effectiveMode === 'label') {
+    const socialNames = { bandcamp: 'Bandcamp', spotify: 'Spotify', soundcloud: 'SoundCloud', youtube: 'YouTube', instagram: 'Instagram', facebook: 'Facebook', tiktok: 'TikTok', twitter: 'X', discogs: 'Discogs' }
+    const now = new Date()
+    const released = homepageAlbums.filter(al => al.tier !== 'announce' && !al.upcoming && !(al.releaseDate && new Date(al.releaseDate) > now))
+    const llms = labelLlmsTxt({
+      labelName,
+      siteUrl,
+      aboutHtml,
+      artists: data.artists || [],
+      latestReleases: released.slice(0, 12),
+      pages: { news: newsArticles.length > 0, contact: !!pages.contact, imprint: !!pages.imprint },
+      // tags naming another roster artist are not genres
+      tagsBySlug: Object.fromEntries(sortedArtists.map(a => [a.slug, (a.topTags || []).filter(t => !sortedArtists.some(o => o.name.toLowerCase() === String(t).toLowerCase())).join(', ')])),
+      elsewhere: Object.entries(baseCtx.social || {}).filter(([, url]) => url).map(([key, url]) => ({ title: socialNames[key] || key, url }))
+    })
+    await fs.writeFile(path.join(outputDir, 'llms.txt'), llms, 'utf8')
+  }
 
   // --- RSS feed (news articles) ---
   if (siteUrl && newsArticles.length > 0) {

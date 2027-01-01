@@ -24,16 +24,16 @@ describe('configValidator', () => {
     it('accepts a full valid config with artists and links', () => {
       const config = {
         site: {
-          name: 'Aenaos Records',
-          url: 'https://aenaos.com/',
+          name: 'Your Label',
+          url: 'https://example.com/',
           mode: 'label',
           theme: 'standard',
           template: null
         },
-        source: { primary: 'bandcamp', url: 'https://aenaos.bandcamp.com/' },
+        source: { primary: 'bandcamp', url: 'https://yourlabel.bandcamp.com/' },
         artists: {
           'golden-apes': {
-            name: 'Golden Apes',
+            name: 'Artist Name',
             enabled: true,
             source: 'bandcamp',
             exclude: false,
@@ -41,7 +41,7 @@ describe('configValidator', () => {
             bandcampUrl: null,
             links: {
               spotify: 'https://open.spotify.com/artist/123',
-              bandcamp: 'https://goldenapes.bandcamp.com/',
+              bandcamp: 'https://artistname.bandcamp.com/',
               youtube: null,
               instagram: null,
               facebook: null,
@@ -59,7 +59,7 @@ describe('configValidator', () => {
         },
         newsletter: {
           provider: 'keila',
-          actionUrl: 'https://news.aenaos.com',
+          actionUrl: 'https://news.example.com',
           formId: 'abc123',
           listId: null
         }
@@ -232,7 +232,7 @@ describe('configValidator', () => {
         source: validSource,
         artists: {
           'golden-apes': {
-            name: 'Golden Apes',
+            name: 'Artist Name',
             links: {
               spotify: 42,
               youtube: true
@@ -294,7 +294,7 @@ describe('configValidator', () => {
           }
         }
       }
-      const valid = { url: 'https://aenaos.bandcamp.com/' }
+      const valid = { url: 'https://yourlabel.bandcamp.com/' }
       const result = validate(valid, schema)
       expect(result.valid).toBe(true)
     })

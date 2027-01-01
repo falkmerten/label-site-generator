@@ -10,7 +10,7 @@ const path = require('path')
  * to extract release URLs from the HTML but may return empty if the page
  * requires JS rendering. In that case, use stores.json files manually.
  *
- * @param {string} labelUrl - e.g. https://elasticstage.com/aenaos
+ * @param {string} labelUrl - e.g. https://elasticstage.com/your-label
  * @returns {Promise<Array<{slug: string, url: string}>>}
  */
 function fetchElasticStageReleases (labelUrl) {

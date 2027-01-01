@@ -31,6 +31,7 @@ function toSlug (name) {
  * @returns {string}
  */
 function bcIdOf (album) {
+  if (album && album.bcId != null && album.bcId !== '') return String(album.bcId)
   const raw = album && album.raw
   if (!raw) return ''
   if (raw.current && raw.current.id != null) return String(raw.current.id)
@@ -53,10 +54,14 @@ const VALID_SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/
  *    type, or `-2`, `-3` as a last resort. The result no longer depends on the
  *    order Bandcamp lists the releases in.
  *
+ * 0. A slug pinned in `options.releaseOverrides` (keyed by Bandcamp id, LSG-181) always wins.
+ *
  * @param {Array<{name: string, albums: Array<{title: string, slug?: string, url?: string, tracks?: Array}>}>} artists
+ * @param {{ releaseOverrides?: Object<string, {slug?: string}> }} [options]
  * @returns {Array} New array of artist objects with `slug` fields added (originals not mutated)
  */
-function assignSlugs (artists) {
+function assignSlugs (artists, options = {}) {
+  const releaseOverrides = options.releaseOverrides || {}
   const artistSlugCounts = {}
 
   return artists.map(artist => {
@@ -69,9 +74,20 @@ function assignSlugs (artists) {
     const usedSlugs = new Set()
     const claim = (slug) => { usedSlugs.add(slug); return slug }
 
+    // Pass 0: slugs pinned by a release override
+    const pinned = new Set()
+    for (const album of albums) {
+      const o = releaseOverrides[bcIdOf(album)]
+      if (o && o.slug && VALID_SLUG.test(o.slug) && !usedSlugs.has(o.slug)) {
+        album.slug = claim(o.slug)
+        pinned.add(album)
+      }
+    }
+
     // Pass 1: keep established slugs (first claim wins, in list order)
     const pending = []
     for (const album of albums) {
+      if (pinned.has(album)) continue
       if (album.slug && VALID_SLUG.test(album.slug) && !usedSlugs.has(album.slug)) {
         claim(album.slug)
       } else {

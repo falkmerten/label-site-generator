@@ -2,8 +2,9 @@
 
 const fs = require('fs/promises')
 const path = require('path')
-const { toSlug } = require('./slugs')
+const { toSlug, bcIdOf } = require('./slugs')
 const { renderMarkdown } = require('./markdown')
+const { escapeHtml } = require('./escapeHtml')
 
 /**
  * Returns the first non-null, non-undefined value from the arguments.
@@ -49,6 +50,17 @@ function deduplicateEvents (events) {
 function stripMoreSuffix (text) {
   if (!text) return text
   return text.replace(/\s*\.\.\.\s*more\s*$/i, '').trim()
+}
+
+/**
+ * Plain text (Bandcamp artist description) → safe HTML: escaped, blank lines as
+ * paragraphs, single newlines as <br>. Templates print `biography` with `| safe`,
+ * so scraped text must never reach them unescaped (LSG-187).
+ */
+function textToHtml (text) {
+  if (!text) return text
+  return String(text).split(/\r?\n\s*\r?\n/).map(p => p.trim()).filter(Boolean)
+    .map(p => '<p>' + escapeHtml(p).replace(/\r?\n/g, '<br>') + '</p>').join('\n')
 }
 
 /**
@@ -176,6 +188,12 @@ async function mergeData (rawData, content) {
                   ).fill(null)]
                 : null),
               slug: album.slug || toSlug(album.title),
+              bcId: bcIdOf(album) || undefined,
+              previousSlugs: album.previousSlugs || undefined,
+              type: album.type || undefined,
+              formatsOverridden: album.formatsOverridden || undefined,
+              labels: album.labels || undefined,
+              labelsOverridden: album.labelsOverridden || undefined,
               archiveIdentifier: album.archiveIdentifier || null
             }
           })
@@ -185,16 +203,16 @@ async function mergeData (rawData, content) {
           url: artist.url,
           name: artist.name,
           location: artist.location,
-          biography: stripMoreSuffix(artist.description),
+          biography: textToHtml(stripMoreSuffix(artist.description)),
           photo: artist.coverImage,
           galleryImages: [],
           bandLinks: artist.bandLinks,
           streamingLinks: artist.streamingLinks || null,
           socialLinks: artist.socialLinks || null,
+          pastEvents: artist.pastEvents || undefined,
           discoveryLinks: artist.discoveryLinks || null,
           eventLinks: artist.eventLinks || null,
           events: deduplicateEvents(artist.events || []),
-          _spotifyImageUrl: artist._spotifyImageUrl || null,
           slug: artistSlug,
           albums
         }
@@ -206,7 +224,7 @@ async function mergeData (rawData, content) {
         const mdContent = await fs.readFile(artistContent.bioPath, 'utf8')
         biography = renderMarkdown(mdContent)
       } else {
-        biography = pickFirst(artist.biography, stripMoreSuffix(artist.description))
+        biography = textToHtml(pickFirst(artist.biography, stripMoreSuffix(artist.description)))
       }
 
       const location = pickFirst(artist.location)
@@ -317,6 +335,12 @@ async function mergeData (rawData, content) {
                 ).fill(null)]
               : null),
             slug: album.slug || albumSlug,
+            bcId: bcIdOf(album) || undefined,
+              previousSlugs: album.previousSlugs || undefined,
+            type: album.type || undefined,
+            formatsOverridden: album.formatsOverridden || undefined,
+              labels: album.labels || undefined,
+              labelsOverridden: album.labelsOverridden || undefined,
             archiveIdentifier: album.archiveIdentifier || null
           }
 
@@ -358,10 +382,10 @@ async function mergeData (rawData, content) {
         bandLinks: artist.bandLinks,
         streamingLinks: artist.streamingLinks || null,
         socialLinks: artist.socialLinks || null,
+          pastEvents: artist.pastEvents || undefined,
         discoveryLinks: artist.discoveryLinks || null,
         eventLinks: artist.eventLinks || null,
         events: deduplicateEvents(artist.events || []),
-        _spotifyImageUrl: artist._spotifyImageUrl || null,
         slug: artistSlug,
         albums
       }
@@ -627,4 +651,4 @@ function dedupKey (event) {
   return `${day}|${city}`
 }
 
-module.exports = { mergeData, extractAlbumId, pickFirst, albumBelongsToArtist, convertLocalTourDates, mergeBandsintownEvents }
+module.exports = { mergeData, extractAlbumId, pickFirst, textToHtml, albumBelongsToArtist, convertLocalTourDates, mergeBandsintownEvents }

@@ -14,7 +14,7 @@
   "@type": "CollectionPage",
   "name": "Discography",
   "description": "Full discography"{% if canonicalUrl %},
-  "url": {{ canonicalUrl | dump | safe }}{% endif %}
+  "url": {{ canonicalUrl | jsonld | safe }}{% endif %}
 }
 </script>
 {% endblock %}

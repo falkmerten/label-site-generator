@@ -4,6 +4,10 @@ const bandcamp = require('./bandcamp.js')
 const { readCache, writeCache } = require('./cache')
 const { toSlug, assignSlugs, bcIdOf } = require('./slugs')
 const readline = require('readline')
+const { mergeTracks } = require('./mergeTracks')
+const { sameKey } = require('./normKey')
+const { ownsRelease } = require('./releaseOwnership')
+const { matchArtist, normUrl } = require('./matchArtist')
 
 const DELAY_MS = 1500
 
@@ -55,6 +59,8 @@ function preserveAlbumEnrichment (existing, album) {
   if (album.raw && album.raw.packages && album.raw.packages.length > 0) {
     delete album.physicalFormats
   }
+  // Track-level data (ISRC, credits, lyrics) and Spotify-only tracks survive
+  album.tracks = mergeTracks(album.tracks, existing.tracks)
   if (existing.releaseDate) album.releaseDate = existing.releaseDate
   if (existing.slug) album.slug = existing.slug
 }
@@ -95,37 +101,81 @@ function findExistingAlbum (oldAlbums, album) {
 }
 
 /**
+ * Keeps a cached album the fresh scrape did not return. An album with a
+ * Bandcamp URL is stamped `missingSince` on its first absence, so `--cleanup`
+ * can list it as a removal candidate; entries without a URL (upcoming,
+ * Spotify-only) are kept as they are. A later scrape that finds the album
+ * again builds a fresh entry without the marker.
+ * @param {object} cached - album from the old cache
+ * @param {string} today - YYYY-MM-DD
+ * @param {boolean} [failed] - its page was listed but failed to load (outage, no marker)
+ * @returns {object} retained copy
+ */
+function retainMissingAlbum (cached, today, failed = false) {
+  const retained = { ...cached }
+  if (failed) delete retained.missingSince
+  else if (retained.url && !retained.missingSince) retained.missingSince = today
+  return retained
+}
+
+/**
  * Carries enrichment data from the old cache over to a full re-scrape, so
- * `--scrape` refreshes Bandcamp data without wiping streaming links, UPCs,
- * Discogs/Last.fm data or established slugs.
- * Artists match by Bandcamp URL, then by slug; albums by URL, slug, then title.
+ * `--scrape --full` refreshes Bandcamp data without wiping streaming links, UPCs,
+ * Discogs/Last.fm data or established slugs (ported from Pro's mergeEnrichment, LSG-180).
+ * Artists match by Bandcamp URL, then by name; albums by findExistingAlbum.
+ * Cached albums and artists the scrape did not return are kept (a transient Bandcamp
+ * outage must not drop releases); albums are stamped `missingSince` (see retainMissingAlbum).
  * @param {object|null} oldData - previous cache contents
  * @param {object} newData - freshly scraped data (mutated)
- * @returns {{ artists: number, albums: number }} how many entries were carried over
+ * @param {{ today?: string }} [opts]
+ * @returns {{ artists: number, albums: number, retainedAlbums: number, retainedArtists: number }}
  */
-function preserveEnrichment (oldData, newData) {
-  const stats = { artists: 0, albums: 0 }
+function preserveEnrichment (oldData, newData, opts = {}) {
+  const stats = { artists: 0, albums: 0, retainedAlbums: 0, retainedArtists: 0 }
   if (!oldData || !Array.isArray(oldData.artists) || !newData || !Array.isArray(newData.artists)) return stats
+  const today = opts.today || new Date().toISOString().slice(0, 10)
+  const matchedArtists = new Set()
 
   for (const artist of newData.artists) {
-    const old = oldData.artists.find(a => a.url && a.url === artist.url) ||
-      oldData.artists.find(a => toSlug(a.name || '') === toSlug(artist.name || ''))
+    const old = matchArtist(oldData.artists.filter(a => !matchedArtists.has(a)), artist, oldData.artists)
     if (!old) continue
+    matchedArtists.add(old)
     stats.artists++
 
-    for (const field of ARTIST_ENRICHMENT_FIELDS) {
-      if (old[field] !== undefined && old[field] !== null && (artist[field] === undefined || artist[field] === null)) {
-        artist[field] = old[field]
+    // Never replace a good cached name with an empty scrape result
+    if (!(artist.name && String(artist.name).trim()) && old.name) artist.name = old.name
+    // Every cached artist field the scrape does not deliver (enrichment, photo, …) is kept
+    for (const [field, value] of Object.entries(old)) {
+      if (field === 'albums') continue
+      if (value !== undefined && value !== null && (artist[field] === undefined || artist[field] === null)) {
+        artist[field] = value
       }
     }
+    // The established artist slug is a public URL and stays frozen
+    if (old.slug) artist.slug = old.slug
 
     const oldAlbums = old.albums || []
+    const matched = new Set()
     for (const album of artist.albums || []) {
-      const existing = findExistingAlbum(oldAlbums, album)
+      const existing = findExistingAlbum(oldAlbums.filter(a => !matched.has(a)), album)
       if (!existing) continue
+      matched.add(existing)
       preserveAlbumEnrichment(existing, album)
       stats.albums++
     }
+    for (const cached of oldAlbums) {
+      if (matched.has(cached)) continue
+      artist.albums = artist.albums || []
+      artist.albums.push(retainMissingAlbum(cached, today))
+      stats.retainedAlbums++
+    }
+  }
+
+  // Artists entirely absent from the scrape are kept, their Bandcamp albums stamped
+  for (const old of oldData.artists) {
+    if (matchedArtists.has(old)) continue
+    newData.artists.push({ ...old, albums: (old.albums || []).map(a => retainMissingAlbum(a, today)) })
+    stats.retainedArtists++
   }
   return stats
 }
@@ -261,14 +311,21 @@ async function promptConflictResolution (conflicts) {
 }
 
 /**
- * Re-scrapes a single artist and updates the cache in place.
- * Matches by artist name or slug.
- * Preserves all enrichment fields and retains albums that disappear from Bandcamp.
+ * Scrapes a single artist and updates the cache in place. Matches by artist name or slug.
+ *
+ * mode 'refresh' (default, `--scrape`, LSG-179): Bandcamp only adds - new releases,
+ *   empty fields, appended tracks; every other Bandcamp change goes to content/deviations.json
+ *   (src/refreshMerge.js, src/deviations.js).
+ * mode 'full' (`--scrape --full`): the old re-scrape - Bandcamp gives title, tracks, tags,
+ *   image and raw; enrichment fields, slug and date are preserved.
+ * Either way albums that disappear from Bandcamp are retained.
  *
  * @param {string} cachePath
  * @param {string} artistFilter - artist name or slug to match
+ * @param {{ mode?: 'refresh'|'full', contentDir?: string }} [opts]
  */
-async function refreshArtist (cachePath, artistFilter) {
+async function refreshArtist (cachePath, artistFilter, opts = {}) {
+  const mode = opts.mode || 'refresh'
   const data = await readCache(cachePath)
   if (!data) {
     console.error('[refresh-artist] No cache found — run without flags first.')
@@ -310,12 +367,39 @@ async function refreshArtist (cachePath, artistFilter) {
   }
   if (albumUrls.length === 0) albumUrls = (artistInfo.albums || []).map(a => a.url)
 
+  // A band account split into several artists (releases grouped by their artist field) shares
+  // one Bandcamp page: the page's name, bio, photo and links belong to the account's own band,
+  // not to the other artists grouped from it (LSG-182)
+  const sharedPage = !sameKey(artistInfo.name, artist.name) && !ownsRelease(artistInfo.name, artist.name)
+  // In a split account compilations live in their own group ("Various"), not with every artist
+  const accountSplit = data.artists.filter(a => normUrl(a.url) === normUrl(artist.url)).length > 1
+  if (sharedPage) {
+    console.log(`  Bandcamp page is "${artistInfo.name}": artist data of ${artist.name} stays as cached, only its own releases are taken`)
+    artistInfo = {
+      ...artistInfo,
+      name: artist.name,
+      location: artist.location,
+      description: artist.description,
+      coverImage: artist.coverImage,
+      bandLinks: artist.bandLinks
+    }
+  }
+
   const scrapedAlbums = []
+  const foreignUrls = new Set()
+  const failedUrls = []
   for (const albumUrl of albumUrls) {
     try {
       console.log(`  → Album: ${albumUrl}`)
       await delay(DELAY_MS)
       const albumInfo = await bandcamp.getAlbumInfo(albumUrl)
+      if (!albumInfo) failedUrls.push(albumUrl)
+      // Release ownership (LSG-182): the page can list releases of another band
+      if (albumInfo && !ownsRelease(albumInfo.artist, artist.name, { compilations: !accountSplit })) {
+        console.log(`    ↷ skipped: Bandcamp artist "${albumInfo.artist}" is not ${artist.name}`)
+        foreignUrls.add(albumUrl)
+        continue
+      }
       if (albumInfo) {
         scrapedAlbums.push({
           url: albumUrl,
@@ -329,10 +413,17 @@ async function refreshArtist (cachePath, artistFilter) {
       }
     } catch (err) {
       console.error(`    Error fetching album: ${err.message}`)
+      failedUrls.push(albumUrl)
     }
   }
 
-  console.log(`  ✓ ${artistInfo.name} — ${scrapedAlbums.length} album(s) scraped`)
+  console.log(`  ✓ ${artistInfo.name} — ${scrapedAlbums.length} album(s) scraped${foreignUrls.size ? `, ${foreignUrls.size} of other artists skipped` : ''}${failedUrls.length ? `, ${failedUrls.length} page(s) failed` : ''}`)
+  // Releases of other artists on the page do not count as listed for this artist
+  albumUrls = albumUrls.filter(u => !foreignUrls.has(u))
+
+  if (mode === 'refresh') {
+    return applyRefresh({ data, artist, artistInfo, scrapedAlbums, albumUrls, failedUrls, cachePath, artistFilter, contentDir: opts.contentDir })
+  }
 
   // Detect conflicts before applying changes
   const conflicts = detectConflicts(artist, scrapedAlbums)
@@ -343,16 +434,18 @@ async function refreshArtist (cachePath, artistFilter) {
   }
 
   // Build final album list, preserving enrichment fields
-  const scrapedUrlSet = new Set(albumUrls)
+  const failedUrlSet = new Set(failedUrls)
+  const matched = new Set()
   const albums = []
 
   for (const scraped of scrapedAlbums) {
     // Match by Bandcamp id, URL, UPC, slug/title, then title of an upcoming entry
-    const existing = findExistingAlbum(artist.albums, scraped)
+    const existing = findExistingAlbum((artist.albums || []).filter(a => !matched.has(a)), scraped)
     const album = { ...scraped }
 
     // Preserve all enrichment fields from existing cached album
     if (existing) {
+      matched.add(existing)
       preserveAlbumEnrichment(existing, album)
 
       // If resolution is 'keep-cached', keep cached scraped fields too
@@ -381,23 +474,28 @@ async function refreshArtist (cachePath, artistFilter) {
     albums.push(album)
   }
 
-  // Retain cached albums not found during re-scrape
+  // Retain cached albums not found during re-scrape (never dropped, LSG-180)
+  const today = new Date().toISOString().slice(0, 10)
   for (const cached of (artist.albums || [])) {
-    // Skip if already merged (matched by URL, slug, or title)
-    if (albums.some(a => a.slug === cached.slug)) continue
-
-    if (cached.url && !scrapedUrlSet.has(cached.url)) {
-      console.warn(`  ⚠ Album not found during re-scrape, retaining cached: "${cached.title}" (${cached.url})`)
-      albums.push(cached)
-    } else if (!cached.url) {
-      // Spotify-only or upcoming albums (no Bandcamp URL) — retain if not matched
+    if (matched.has(cached)) continue
+    if (cached.url && failedUrlSet.has(cached.url)) {
+      // listed on /music but the page failed to load: transient, keep as it is
+      console.warn(`  ⚠ Album page failed, retaining cached: "${cached.title}" (${cached.url})`)
+      albums.push(retainMissingAlbum(cached, today, true))
+    } else if (cached.url) {
+      const retained = retainMissingAlbum(cached, today)
+      console.warn(`  ⚠ Album not found during re-scrape, retaining cached (missing since ${retained.missingSince}, see --cleanup): "${cached.title}" (${cached.url})`)
+      albums.push(retained)
+    } else {
+      // Spotify-only or upcoming albums (no Bandcamp URL)
       console.log(`  ↩ Retaining non-Bandcamp album: "${cached.title}"${cached.upcoming ? ' (upcoming)' : ' (Spotify-only)'}`)
       albums.push(cached)
     }
   }
 
   // Update artist in cache, preserving artist-level enrichment fields
-  const idx = data.artists.findIndex(a => a.url === artist.url)
+  // by object, not URL: artists split from one band account share the URL (LSG-182)
+  const idx = data.artists.indexOf(artist)
   const updatedArtist = {
     ...artist,
     name: artistInfo.name,
@@ -465,8 +563,97 @@ async function refreshArtist (cachePath, artistFilter) {
   console.log(`Cache updated for ${artistInfo.name}.`)
 }
 
+/**
+ * Refresh mode (LSG-179): merges the scrape with refreshMerge (add/fill only), records the
+ * deviations, normalises the titles of NEW releases against Spotify, loads upcoming releases,
+ * assigns slugs to new releases and writes the cache.
+ */
+async function applyRefresh ({ data, artist, artistInfo, scrapedAlbums, albumUrls, failedUrls = [], cachePath, artistFilter, contentDir }) {
+  // required here: refreshMerge needs this module's field lists (circular at load time)
+  const { refreshArtistData } = require('./refreshMerge')
+  const deviations = require('./deviations')
+  const dir = contentDir || process.env.CONTENT_DIR || './content'
+
+  const r = refreshArtistData(artist, {
+    name: artistInfo.name,
+    location: artistInfo.location,
+    description: artistInfo.description,
+    coverImage: artistInfo.coverImage,
+    bandLinks: artistInfo.bandLinks,
+    albums: scrapedAlbums
+  }, { listedUrls: new Set(albumUrls) })
+
+  const idx = data.artists.indexOf(artist)
+  data.artists[idx] = r.artist
+
+  for (const a of r.added) console.log(`  + new release: ${a.title}`)
+  for (const n of r.notes) console.log(`  · ${n}`)
+
+  // Spotify title normalisation only for releases this run added; established titles stay
+  if (r.added.length > 0) await normaliseNewTitles(r.artist, r.added)
+
+  const artistSlug = r.artist.slug || toSlug(r.artist.name)
+  // Releases whose page failed to load were not compared: keep their deviations
+  const unchecked = uncheckedReleases(artist.albums || [], failedUrls)
+  const m = deviations.merge(deviations.load(dir), r.deviations, [artistSlug], undefined, { unchecked })
+  deviations.save(dir, m.list)
+  const open = m.list.entries.filter(e => e.artist === artistSlug && e.status === 'open').length
+  console.log(`  Deviations: ${m.opened} new, ${m.kept} unchanged, ${m.resolved} resolved${m.unchecked ? `, ${m.unchecked} kept (page not loaded)` : ''} -> ${open} open for ${r.artist.name} (node generate.js --deviations)`)
+
+  const { loadUpcoming } = require('./upcoming')
+  const upcomingCount = await loadUpcoming(dir, data, artistFilter)
+  if (upcomingCount > 0) console.log(`Added ${upcomingCount} upcoming release(s) for ${r.artist.name}.`)
+
+  // Fix slugs for new releases now (established slugs are kept by assignSlugs)
+  data.artists = assignSlugs(data.artists)
+
+  await writeCache(cachePath, data)
+  console.log(`Cache updated for ${r.artist.name} (refresh: ${r.added.length} added, ${r.deviations.length} deviation(s)).`)
+  return { added: r.added.length, deviations: r.deviations.length }
+}
+
+/**
+ * Cached releases behind release pages that failed to load: matched by the album URL or,
+ * for a listed track URL, by the album that contains that track.
+ * @returns {Array<{ bcId: string|null, release: string|null }>}
+ */
+function uncheckedReleases (cachedAlbums, failedUrls) {
+  if (!failedUrls || failedUrls.length === 0) return []
+  const failed = new Set(failedUrls)
+  return cachedAlbums
+    .filter(a => failed.has(a.url) || (a.tracks || []).some(t => t && failed.has(t.url)))
+    .map(a => ({ bcId: bcIdOf(a) || null, release: a.slug || null }))
+}
+
+/** Takes Spotify's spelling for newly added releases (same rule as the full re-scrape). */
+async function normaliseNewTitles (artist, addedAlbums) {
+  try {
+    const { loadArtistConfig } = require('./enricher')
+    const { getAccessToken, fetchArtistAlbums } = require('./spotify')
+    const contentDir = process.env.CONTENT_DIR || './content'
+    const artistConfig = await loadArtistConfig(contentDir)
+    const config = artistConfig[toSlug(artist.name)] || artistConfig[artist.name]
+    const spotifyUrl = config && config.spotifyArtistUrl
+    if (!spotifyUrl || !process.env.SPOTIFY_CLIENT_ID || !process.env.SPOTIFY_CLIENT_SECRET) return
+    const token = await getAccessToken(process.env.SPOTIFY_CLIENT_ID, process.env.SPOTIFY_CLIENT_SECRET)
+    const spotifyAlbums = await fetchArtistAlbums(token, spotifyUrl)
+    const addedUrls = new Set(addedAlbums.map(a => a.url))
+    for (const album of artist.albums) {
+      if (!addedUrls.has(album.url)) continue
+      const match = spotifyAlbums.find(sa => sameKey(sa.title, album.title))
+      if (match && match.title !== album.title) {
+        console.log(`    ✓ Title: "${album.title}" → "${match.title}"`)
+        album.title = match.title
+      }
+    }
+  } catch (err) {
+    console.warn(`  ⚠ Spotify title normalization skipped: ${err.message}`)
+  }
+}
+
 module.exports = {
   refreshArtist,
+  uncheckedReleases,
   levenshteinRatio,
   detectConflicts,
   promptConflictResolution,
@@ -474,5 +661,6 @@ module.exports = {
   ARTIST_ENRICHMENT_FIELDS,
   preserveAlbumEnrichment,
   preserveEnrichment,
+  retainMissingAlbum,
   findExistingAlbum
 }

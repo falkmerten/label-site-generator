@@ -103,7 +103,7 @@ async function loadLegacyConfig (contentDir) {
       if (match) {
         const urlSlug = match[1]
         // Check if an existing artist matches this URL by slug similarity or bandcampUrl
-        // URL slug "goldenapes" should match existing "golden-apes"
+        // URL slug "artistname" should match existing "artist-name"
         const existingEntry = Object.entries(artists).find(([existingSlug, a]) => {
           // Exact slug match
           if (existingSlug === urlSlug) return true
@@ -112,7 +112,7 @@ async function loadLegacyConfig (contentDir) {
           // Normalized match: remove hyphens and compare
           if (existingSlug.replace(/-/g, '') === urlSlug.replace(/-/g, '')) return true
           // Prefix match: URL slug has a suffix like "-official", "-music", "-band"
-          // Only match if the suffix starts with a hyphen (to avoid "s" matching "shearer")
+          // Only match if the suffix starts with a hyphen (to avoid "s" matching "sound")
           const suffixes = ['-official', '-music', '-band', '-records', '-label', '-project']
           for (const suffix of suffixes) {
             if (urlSlug === existingSlug + suffix) return true
@@ -183,7 +183,7 @@ async function loadLegacyConfig (contentDir) {
       // Simple array of slugs or Spotify IDs
       compilations = parsed
     } else if (typeof parsed === 'object' && parsed !== null) {
-      // Object keyed by slug (like aenaos-records format)
+      // Object keyed by slug (slug-keyed format)
       compilations = Object.keys(parsed)
     }
   } catch (err) {

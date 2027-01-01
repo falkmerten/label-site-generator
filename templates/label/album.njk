@@ -37,20 +37,20 @@
 {
   "@context": "https://schema.org",
   "@type": "MusicAlbum",
-  "name": {{ album.title | dump | safe }},
+  "name": {{ album.title | jsonld | safe }},
   "byArtist": {
     "@type": "MusicGroup",
-    "name": {{ artist.name | dump | safe }}{% if siteUrl and not isCompilation %},
-    "url": {{ (siteUrl + 'artists/' + artist.slug + '/') | dump | safe }}{% endif %}
+    "name": {{ artist.name | jsonld | safe }}{% if siteUrl and not isCompilation %},
+    "url": {{ (siteUrl + 'artists/' + artist.slug + '/') | jsonld | safe }}{% endif %}
   }{% if album.releaseDate %},
   "datePublished": "{{ album.releaseDate | truncate(10, true, '') }}"{% endif %}{% if album.upc %},
   "identifier": { "@type": "PropertyValue", "propertyID": "UPC", "value": "{{ album.upc }}" }{% endif %}{% if canonicalUrl %},
-  "url": {{ canonicalUrl | dump | safe }}{% endif %}{% if album.tracks and album.tracks.length %},
+  "url": {{ canonicalUrl | jsonld | safe }}{% endif %}{% if album.tracks and album.tracks.length %},
   "track": [
     {% for track in album.tracks %}
     {
       "@type": "MusicRecording",
-      "name": {{ track.name | dump | safe }}{% if track.duration %},
+      "name": {{ track.name | jsonld | safe }}{% if track.duration %},
       "duration": "{{ track.duration }}"{% endif %}
     }{% if not loop.last %},{% endif %}
     {% endfor %}
@@ -271,7 +271,7 @@
       </section>
     {% endif %}
     {% if album.releaseDate %}
-      <p class="album-release-date">{% if album.releaseDate | isFuture %}Pre-order · {{ album.releaseDate | formatDate }}{% else %}Released: {{ album.releaseDate | formatDate }}{% endif %}{% if album.catalogNumber %} · {{ album.catalogNumber }}{% endif %}{% if album.labelName %} · {% if album.labelUrl %}<a href="{{ album.labelUrl }}" target="_blank" rel="noopener noreferrer">{{ album.labelName }}</a>{% else %}{{ album.labelName }}{% endif %}{% endif %}{% if showOtherLabels and album.discogsLabel and album.discogsLabel != album.labelName %} / {% set dParts = album.discogsLabel.split(' / ') %}{% for dp in dParts %}{% if album.discogsLabelUrls and album.discogsLabelUrls[dp.trim()] %}<a href="{{ album.discogsLabelUrls[dp.trim()] }}" target="_blank" rel="noopener noreferrer">{{ dp }}</a>{% else %}{{ dp }}{% endif %}{% if not loop.last %} / {% endif %}{% endfor %}{% endif %}</p>
+      <p class="album-release-date">{% if album.releaseDate | isFuture %}Pre-order · {{ album.releaseDate | formatDate }}{% else %}Released: {{ album.releaseDate | formatDate }}{% endif %}{% if album.catalogNumber %} · {{ album.catalogNumber }}{% endif %}{% if album.labelName %} · {% if album.labelUrl %}<a href="{{ album.labelUrl }}" target="_blank" rel="noopener noreferrer">{{ album.labelName }}</a>{% else %}{{ album.labelName }}{% endif %}{% endif %}{% if (showOtherLabels or album.labelsOverridden) and album.discogsLabel and album.discogsLabel != album.labelName %} / {% set dParts = album.discogsLabel.split(' / ') %}{% for dp in dParts %}{% if album.discogsLabelUrls and album.discogsLabelUrls[dp.trim()] %}<a href="{{ album.discogsLabelUrls[dp.trim()] }}" target="_blank" rel="noopener noreferrer">{{ dp }}</a>{% else %}{{ dp }}{% endif %}{% if not loop.last %} / {% endif %}{% endfor %}{% endif %}</p>
     {% elif album.catalogNumber %}
       <p class="album-release-date">{{ album.catalogNumber }}{% if album.labelName %} · {% if album.labelUrl %}<a href="{{ album.labelUrl }}" target="_blank" rel="noopener noreferrer">{{ album.labelName }}</a>{% else %}{{ album.labelName }}{% endif %}{% endif %}</p>
     {% endif %}

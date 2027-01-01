@@ -6,13 +6,166 @@
 
 ### Unreleased
 
-**Bugfix: build crash**
+---
 
-- Fix: every build stopped with "Cannot access 'siteConfig' before initialization", because the upcoming-releases step used the site config before it was built. It is now built before that step
+### v6.0.0 — 2027-01-01
 
-**Bugfix: duplicate releases from download links**
+Major release: the command-line version takes over the label features of the Pro line (LSG-174).
+
+**Changed behaviour (check before upgrading)**
+
+- External links on every page open in a new tab (`target="_blank" rel="noopener"`)
+- Links with a script scheme (`javascript:` and similar) and `data:` links are rendered as `#`
+- `--scrape --artist` takes only the artist's own releases; for band accounts split into several artists it keeps the artist's name, bio and photo, and compilations stay with the compilation group
+- Spotify artist albums skip remixes and guest appearances on other artists' releases
+- Bandcamp band links fill empty social links on every build; the events attribution no longer names Soundcharts
+- `--enrich` reads `content/smartlinks.json` when present
+
+**Security: script-scheme links neutralised on every page (LSG-187)**
+
+- Links in the templates come from scraped and third-party data (Bandcamp band links, Bandsintown, Discogs, smartlinks). Autoescape stops an attribute breakout, not a `javascript:` URL. Every rendered page now turns `href`/`src`/`action` values with a script scheme (`javascript:`, `vbscript:`, also with whitespace or entity tricks) and `data:` links into `#`; inline `data:` images stay (`src/externalLinks.js` `neutraliseUnsafeUrls`, `src/renderer.js`)
+- Audit: 5 high findings remain in `domutils` 3 under `cheerio` 1.2 (deeply nested HTML, CPU and stack use). The fix is `domutils` 4, which drops functions `css-select` 5 needs; `cheerio` 1.2 is the latest release. Accepted until cheerio moves: it only parses Bandcamp pages
+
+**Feature: Apple Music API as link source (LSG-176)**
+
+- New `src/appleMusic.js`: with `APPLE_MUSIC_TEAM_ID`, `APPLE_MUSIC_KEY_ID` and `APPLE_MUSIC_PRIVATE_KEY_FILE` (MusicKit key) the enrich run asks the Apple Music API by UPC first, which is exact; the keyless iTunes Search stays the fallback and the default (`src/enricher.js`)
+- Developer token signed locally (JWT ES256, 12 hours), no new dependency; storefront from `APPLE_MUSIC_STOREFRONT` (default `us`)
+- Only album and artist URLs are stored, no artwork or texts from the API
+- Tests `test/unit/appleMusic.test.js`; docs `.env.example`, wiki API-Setup
+
+**Feature: live history (concert archive) (LSG-185)**
+
+- New `--sync-live-history [--artist "Name"]` (ported from Pro): fetches the past Bandsintown shows of every artist with `links.bandsintown` in `config.json` and stores them as `pastEvents` in the cache. Bandsintown is the source (deleted shows disappear); an empty answer keeps the stored list (`src/liveHistory.js`, `generate.js`)
+- Own shows Bandsintown does not have: `content/{artist}/live-history.json` (date as `YYYY-MM-DD`, `YYYY-MM` or `YYYY`, `approx`, `type: "festival"`, `name`, `note`); a show on the same day in the same city as a Bandsintown show is not repeated
+- The artist page shows a collapsible Live History section grouped by year (all three themes)
+- `fetchArtistEvents` takes a `date` argument (`past`, `all`, range); events keep the Bandsintown id; festivals are recognised by `festival_start_date` (the v3 API no longer sends `festival_datetime`) (`src/bandsintown.js`)
+- Fix: the events attribution fell back to Soundcharts, which this version does not use; without a source no attribution line is shown (`templates/label/artist.njk`)
+- Tests `test/unit/liveHistory.test.js`, `test/unit/bandsintown.test.js`
+
+**Feature: streaming links from smartlink pages (LSG-183)**
+
+- New `src/smartlinks.js` (ported from Pro): `--enrich` reads `content/smartlinks.json` (`{ "artist-slug": { "release-slug": "https://…" } }`), fetches each smartlink page (Feature.fm / LabelCaster Base64 payloads, Linkfire / Makewaves links) and fills the release's streaming links; tracking parameters are removed, Pandora deep links become web links, YouTube album playlists become YouTube Music. When `smartlinks.json` is newer than the last run, changed links are updated (`src/enricher.js`)
+- Release keys match the cached slug, a slug set in `releaseOverrides` or an old slug; artists match by slug first (split band accounts share one URL)
+- `APPLE_MUSIC_STOREFRONT` (e.g. `us`) gives every Apple Music link one storefront; unset keeps the link's own
+- Fetching: one page at a time with a pause, plain client name as User-Agent, http(s) only, 20 s timeout, 5 MB limit
+- Tests `test/unit/smartlinkNormalize.test.js` (fixture pages, local test server)
+
+**Feature: llms.txt for label sites (LSG-186)**
+
+- New `src/llmsTxt.js` (ported from Pro): label-mode builds with a site URL write `dist/llms.txt` after llmstxt.org (label summary from the about page, website pages, roster with genres and location, the 12 latest released releases, label profiles); only public pages, no upcoming releases (`src/renderer.js`)
+- Tests `test/unit/llmsTxt.test.js`
+
+**Feature: Bandcamp social links, external links in a new tab (LSG-184)**
+
+- New `src/socialLinks.js` (ported from Pro): the Bandcamp band links (Facebook, Instagram, TikTok, X, Linktree) fill empty `socialLinks` keys, in the enrich run and in every build before Bandsintown fills gaps; `config.json` links still win (`src/enricher.js`, `src/generator.js`)
+- New `src/externalLinks.js` (ported from Pro): every link to another host gets `target="_blank" rel="noopener"` on every rendered page, templates and Markdown alike; an explicit `target` is kept (`src/renderer.js`)
+- Tests `test/unit/externalLinks.test.js`
+
+**Feature: release overrides (LSG-181)**
+
+- New `releaseOverrides` in `content/config.json` (ported from Pro): per-release `title`, `slug`, `type`, `formats`, `labels`, keyed by Bandcamp release id; wins over every automatic source (`src/releaseOverrides.js`, `src/configSchema.js`)
+- A changed slug keeps the old one in `previousSlugs`; the build writes a redirect page from the old URL (label and artist mode). `content/redirects.json` wins over generated redirects (`src/generator.js`, `src/redirects.js`)
+- `assignSlugs` takes pinned slugs first (`src/slugs.js`); `classifyReleaseType` honours an explicit `type` (`src/releaseType.js`); new format badge `USB Stick`; co-labels set by hand show without `otherLabelContent` (`templates/label/album.njk`)
+- The merger keeps the Bandcamp id as `bcId` on merged releases
+- Security: redirect pages escape their target, accept only site paths and http(s) URLs, and never write outside the output folder
+- Tests `test/unit/releaseOverrides.test.js`; docs README, wiki Configuration and Templates-and-Modules
+
+**Feature: release ownership, fixes for split band accounts (LSG-182)**
+
+- New `src/releaseOwnership.js` (ported from Pro): a release belongs to an artist only when the artist is its main artist. Spotify artist albums skip remixes and guest appearances on other bands' releases (`src/spotify.js`, both album fetchers); `--scrape --artist` skips releases of another band on the artist's Bandcamp page
+- Fix, band accounts split into several artists (regrouping): `--scrape --artist` for one of them added all releases of the account to it and took the account's name, bio and photo (refresh: as deviations); it now takes only the artist's own releases and keeps its artist data. The full mode looked the artist up by URL and could overwrite another artist of the same account
+- Fix: artists of one account share the Bandcamp URL; refresh and full re-scrape matched them by URL and only got it right because of the scrape order. New `src/matchArtist.js` decides by name when the URL is shared
+- Compilations of a split account stay with the compilation group instead of being added to every artist
+- Tests `test/unit/releaseOwnership.test.js`, `test/unit/refreshFlow.test.js`; docs README, WORKFLOW, wiki
+
+**Security: scraped text escaped in templates, shared helpers (LSG-187)**
+
+- Album descriptions and Last.fm bios were printed with `nl2br | safe` without escaping, and a Bandcamp artist description without `bio.md` went into the artist page as raw HTML: markup in scraped text reached the page (XSS). `nl2br` now escapes first; the plain-text biography is escaped and split into paragraphs (`src/merger.js` `textToHtml`)
+- JSON-LD blocks used `| dump | safe`, so a `</script>` in a title could end the block; all 13 templates now use the new `jsonld` filter
+- Nunjucks filters moved from `src/renderer.js` into `src/templateFilters.js` (`registerFilters`); new `src/escapeHtml.js` (`escapeHtml`, `safeUrl`) and `src/decodeEntities.js` (named, numeric and hex entities; used by `src/lastfm.js`, no crash on out-of-range code points). Ported from Pro
+- Pro's `newsParser.js` is not ported: Pro does not use it, and GPL keeps one file per article (`src/news.js`)
+- Tests `test/unit/templateFilters.test.js`, `test/unit/decodeEntities.test.js`; template tests register the shared filters
+
+---
+
+### v5.4.0 — 2027-01-01
+
+**Fix: runs without a terminal, Font Awesome from any folder (LSG-188)**
+
+- Without a terminal (CI, cron, piped input) the generator no longer stops at a question: the run ended silently with exit 0 at the Bandcamp catalogue CSV question and nothing was scraped. It now takes the defaults, as with `--yes`; `--scrape --full` still needs `--yes` (`src/prompt.js` `isInteractive`, `src/generator.js`, `generate.js`)
+- Font Awesome is found from the generator's own install, so `node /path/to/generate.js` run from another folder copies the icons (`src/assets.js`)
+- Test `test/unit/nonInteractive.test.js`; docs README, WORKFLOW, wiki Getting-Started
+
+**Chore: placeholders instead of real names in code and tests (LSG-189)**
+
+- Tests and code comments used real artist and label names; they now use placeholders ("Artist Name", "Your Label", example URLs). Test behaviour is unchanged
+- `src/archive.js`: the Internet Archive tag filter no longer lists two label-specific names
+- Files: `src/archive.js`, `src/bandsintown.js`, `src/configLoader.js`, `src/discogs.js`, `src/elasticstage.js`, `src/scraper.js`, `src/youtube.js`, WORKFLOW, 7 test files
+
+**Fix: full re-scrape keeps missing releases and artists (LSG-180)**
+
+- `--scrape --full` for the whole label no longer drops releases or artists the scrape did not return (a Bandcamp outage could delete them from the cache). They are kept, Bandcamp releases stamped `missingSince`; the run prints how many. Other cached artist fields the scrape does not deliver and the artist slug are kept too (port of Pro's mergeEnrichment into `preserveEnrichment`, `src/refreshArtist.js`)
+- Single-artist `--scrape --full --artist`: a release whose page failed to load was dropped; it is now kept. Releases no longer on the artist's /music page get `missingSince`
+- `--cleanup` lists releases with `missingSince` (`src/cleanup.js`)
+- Tests `test/unit/preserveEnrichment.test.js`, `test/unit/refreshFlow.test.js`, new `test/unit/cleanupMissing.test.js`; docs WORKFLOW, wiki
+
+---
+
+### v5.3.0 — 2027-01-01
+
+**Feature: refresh with deviation list (LSG-179)**
+
+- `--scrape` (whole label or `--artist`) is now a refresh: Bandcamp only adds new releases and artists, fills empty fields and appends tracks it added. Every other Bandcamp change (title, about text, credits, artwork, track list, packages, tags, URL, artist location, bio, photo and band links) goes to `content/deviations.json` instead of overwriting the cache. The comparison uses the last accepted Bandcamp state in `raw`, so corrections in the cache are no deviation
+- New flags: `--deviations` lists open entries, `--accept <sel>` takes Bandcamp's value (entry id, `artist/`, `artist/bcId/` or `all`), `--dismiss <sel>` keeps ours until Bandcamp changes the value again
+- `--scrape --full` keeps the old full re-scrape; it asks first (`--yes` to skip). It now also keeps track ISRCs, credits and lyrics and Spotify-only tracks (`src/mergeTracks.js`)
+- Releases missing from a refresh are kept with `missingSince`; releases whose page failed to load keep their deviation entries. Spotify title normalisation on a single-artist refresh only applies to newly added releases
+- New modules `src/refreshMerge.js`, `src/deviations.js`, `src/mergeTracks.js`, `src/normKey.js`, `src/prompt.js` (ported from Pro); changed `src/refreshArtist.js`, `src/generator.js`, `generate.js`; tests `test/unit/refreshMerge.test.js`, `test/unit/refreshFlow.test.js`; docs README, WORKFLOW, QUICKSTART, wiki
+
+---
+
+### v5.2.10 — 2027-01-01
+
+**Fix: Songlink removed, no Spotify images (LSG-175)**
+
+- Songlink/Odesli closed its keyless API on 31 July 2026; every lookup failed, and `--enrich` retried all albums on every run without finding anything. The step and `src/songlink.js` are removed. `"songlink"` in `source.enrichment` is still accepted so older configs validate, but it does nothing. YouTube Music, iTunes, Deezer and Tidal keep their own lookups; Amazon Music and SoundCloud links come from MusicFetch (optional) or by hand
+- Spotify Developer Terms from 7 January 2027 allow storing only Spotify IDs and URLs. Enrichment no longer fetches Spotify artist images (`_spotifyImageUrl` is cleared from the cache on the next `--enrich`), the build has no Spotify artist-photo fallback, and Spotify-only albums no longer take their cover from Spotify; covers and photos come from Bandcamp or your own files
+- `src/enricher.js`, `src/spotify.js`, `src/assets.js`, `src/generator.js`, `src/merger.js`, `src/configSchema.js`; docs `README.md`, `API-SETUP.md` (Terms note, MusicFetch needs a key), `WORKFLOW.md`, wiki
+- Test fix: the `multiLabelSupport` property test failed now and then because generated names containing "/" fused with the " / " join separator; generators now exclude any "/"
+
+**Project status: active development again (LSG-174)**
+
+- Label Site Generator leaves maintenance mode and is developed further as a full command-line tool; planned are more data sources (Apple Music, SoundCloud, Setlist.fm) and workflow features
+- The latest release receives bugfixes and security fixes; the end date 31 December 2027 no longer applies
+- `README.md`, `CONTRIBUTING.md` (feature pull requests welcome after an issue), `SECURITY.md`, `WORKFLOW.md`
+
+**License: scope of the permission for generated websites (LSG-171)**
+
+- `LICENSE-COMMERCIAL.md`: the permission for generated websites covers only the copyright holder's parts and contributions under the CLA. Third-party files copied into the output keep their licenses: Font Awesome Free (`fa/`; icons CC BY 4.0, fonts SIL OFL 1.1, code MIT), whose license comment in `fa/css/all.min.css` must stay
+
+**Security: dependency updates (LSG-173)**
+
+- `parse5` 8.1.1 with `parse5-htmlparser2-tree-adapter` 8 and `parse5-parser-stream` 8 via `overrides` (high: denial of service through incorrect low-surrogate pairing; used by cheerio and jsdom)
+- `mammoth` 1.13 (high: regular expression denial of service in the style map; Word import), `js-yaml` 3.15.3 (high, dev only), `glob` 15.0.20 and `rimraf` 6.1.7 overrides (moderate, dev only)
+- Checked: `npm test` 279/279, a scrape of a real Bandcamp label page gives byte-identical results with the old and the new dependencies
+- Still open: `domutils` 3 (high, denial of service on very deeply nested or wide HTML) through cheerio. An override to `domutils` 4 breaks every CSS selector in cheerio (`adapter.isTag is not a function`), because cheerio 1.2 and css-select 5 still need domutils 3; no cheerio release supports domutils 4 yet. Accepted until then: the generator only parses pages it fetches from Bandcamp and your own news and Word files, on your own machine
+
+---
+
+### v5.2.9 — 2026-12-31
+
+**Bugfix: build crash (LSG-172, PR #2 by @Cyber-Elements)**
+
+- Fix: every build stopped with "Cannot access 'siteConfig' before initialization", because the upcoming-releases step used the site config before it was built. It is now built before that step. The error was in every release since v5.2.2: update if you are on v5.2.2 to v5.2.8
+
+**Bugfix: duplicate releases from download links (LSG-172, PR #3 by @Cyber-Elements)**
 
 - Fix: a release that the Bandcamp page also links with `?action=download` was scraped twice. The query is now dropped before duplicates are removed
+
+**Node.js requirement (LSG-172)**
+
+- Node.js **20.19+ or 22.12+** is required (Node 24 LTS recommended), now stated in `package.json` `engines`, QUICKSTART and the wiki (was "18+"). The `css-what` 8.1 override from the 2026-12-17 audit fix is ESM-only and is loaded with `require()`, which older Node versions cannot do: Node 18 and 20.18 stop with `ERR_REQUIRE_ESM`
+- Tests: `npm test` starts jest with `--experimental-vm-modules`. Calling jest directly (`npx jest`) fails to load three suites (`slugStability`, `preserveEnrichment`, `cacheIntegrity`) with "Must use import to load ES Module"; this is not a Node 24 problem
+- Security: `css-what` overridden to ^8.1.0 (moderate advisories via cheerio → cheerio-select → css-select)
 
 **License wording (LSG-171)**
 

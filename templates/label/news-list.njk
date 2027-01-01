@@ -11,7 +11,7 @@
   "@type": "CollectionPage",
   "name": "News",
   "description": "Latest news and updates from {{ labelName }}"{% if canonicalUrl %},
-  "url": {{ canonicalUrl | dump | safe }}{% endif %}
+  "url": {{ canonicalUrl | jsonld | safe }}{% endif %}
 }
 </script>
 {% endblock %}

@@ -7,7 +7,7 @@ const TIMEOUT_MS = 10000
 
 /**
  * Makes a GET request to the Bandsintown API with a 10s timeout.
- * @param {string} path - API path (e.g. /artists/Fernando%27s%20Eyes?app_id=...)
+ * @param {string} path - API path (e.g. /artists/Artist%27s%20Name?app_id=...)
  * @returns {Promise<{statusCode: number, body: Object|Array|null}>}
  */
 function bitGet (path) {
@@ -94,15 +94,18 @@ async function fetchArtistInfo (artistName, appId, artistId) {
 }
 
 /**
- * Fetches upcoming events from Bandsintown.
+ * Fetches events from Bandsintown: upcoming by default, `date = 'past'` for the archive
+ * (LSG-185), or a date range "YYYY-MM-DD,YYYY-MM-DD".
  * @param {string} artistName - Artist name (will be URL-encoded)
  * @param {string} appId - Bandsintown app_id
  * @param {string} [artistId] - Bandsintown numeric artist ID (preferred for lookup)
+ * @param {string} [date] - 'upcoming' (default), 'past', 'all' or a date range
  * @returns {Promise<Array>}
  */
-async function fetchArtistEvents (artistName, appId, artistId) {
+async function fetchArtistEvents (artistName, appId, artistId, date) {
   const ident = artistPath(artistName, artistId)
-  const { statusCode, body } = await bitGet(`/artists/${ident}/events?app_id=${encodeURIComponent(appId)}`)
+  const dateParam = date && date !== 'upcoming' ? `&date=${encodeURIComponent(date)}` : ''
+  const { statusCode, body } = await bitGet(`/artists/${ident}/events?app_id=${encodeURIComponent(appId)}${dateParam}`)
 
   if (statusCode !== 200 || !Array.isArray(body)) {
     if (statusCode > 0) {
@@ -132,10 +135,13 @@ function transformEvent (raw) {
       }))
     : []
 
+  // festivals: the v3 API marks them with festival_start_date (festival_datetime is not sent)
+  const festival = Boolean(raw.festival_start_date || raw.festival_datetime)
   return {
+    eventId: raw.id != null ? String(raw.id) : null,
     date: date || null,
-    name: raw.festival_datetime ? (raw.title || raw.description || null) : null,
-    type: raw.festival_datetime ? 'festival' : null,
+    name: festival ? (raw.title || raw.description || null) : null,
+    type: festival ? 'festival' : null,
     venueName: venue.name || null,
     cityName: venue.city || null,
     countryCode: venue.country || null,

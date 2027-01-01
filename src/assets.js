@@ -7,6 +7,20 @@ const http = require('http')
 const { resolveTheme } = require('./themeResolver')
 
 /**
+ * Folder of the installed @fortawesome/fontawesome-free package, found through
+ * Node's module resolution from this file, so a run from another working
+ * directory still copies the icons (LSG-188). Falls back to ./node_modules.
+ * @returns {string}
+ */
+function fontAwesomeDir () {
+  try {
+    return path.dirname(require.resolve('@fortawesome/fontawesome-free/package.json'))
+  } catch {
+    return path.join('node_modules', '@fortawesome', 'fontawesome-free')
+  }
+}
+
+/**
  * Downloads a file from a URL and saves it to the given path.
  * Follows redirects (up to 5). Returns true on success, false on failure.
  * @param {string} url - The URL to download
@@ -170,7 +184,8 @@ async function copyAssets (data, contentDir, outputDir, options) {
   }
 
   // 3b. Copy Font Awesome (self-hosted, no CDN dependency)
-  const faBase = path.join('node_modules', '@fortawesome', 'fontawesome-free')
+  // Resolved from the generator's own dependencies, not the working directory (LSG-188)
+  const faBase = fontAwesomeDir()
   const faCssDir = path.join(outputDir, 'fa', 'css')
   const faFontDir = path.join(outputDir, 'fa', 'webfonts')
   await fs.mkdir(faCssDir, { recursive: true })
@@ -203,26 +218,6 @@ async function copyAssets (data, contentDir, outputDir, options) {
         }
       }
       if (src) await fs.copyFile(src, path.join(artistOutDir, filename))
-    }
-
-    // Artist photo fallback: download from Spotify if no local photo and enrichment provided one
-    if (!artist.photo || artist.photo.startsWith('http')) {
-      const spotifyImgUrl = artist._spotifyImageUrl
-      if (spotifyImgUrl) {
-        const photoPath = path.join(contentDir, artist.slug, 'photo.jpg')
-        let hasLocal = false
-        try { await fs.access(photoPath); hasLocal = true } catch { /* */ }
-        if (!hasLocal) {
-          await fs.mkdir(path.join(contentDir, artist.slug), { recursive: true })
-          const ok = await downloadFile(spotifyImgUrl, photoPath)
-          if (ok) {
-            console.log(`  ✓ Downloaded Spotify artist image for "${artist.name}"`)
-            // Also copy to output
-            await fs.mkdir(artistOutDir, { recursive: true })
-            await fs.copyFile(photoPath, path.join(artistOutDir, 'photo.jpg'))
-          }
-        }
-      }
     }
 
     // Gallery images
@@ -291,4 +286,4 @@ async function copyAssets (data, contentDir, outputDir, options) {
   }
 }
 
-module.exports = { copyAssets, downloadFile }
+module.exports = { copyAssets, downloadFile, fontAwesomeDir }

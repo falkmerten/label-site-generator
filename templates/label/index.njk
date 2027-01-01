@@ -10,8 +10,8 @@
 {
   "@context": "https://schema.org",
   "@type": "WebSite",
-  "name": {{ labelName | dump | safe }},
-  {% if canonicalUrl %}"url": {{ canonicalUrl | dump | safe }},{% endif %}
+  "name": {{ labelName | jsonld | safe }},
+  {% if canonicalUrl %}"url": {{ canonicalUrl | jsonld | safe }},{% endif %}
   "description": "{{ labelName }} — independent music label"
 }
 </script>

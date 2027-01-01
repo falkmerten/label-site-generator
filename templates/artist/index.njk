@@ -26,10 +26,10 @@
 {
   "@context": "https://schema.org",
   "@type": "MusicGroup",
-  "name": {{ artist.name | dump | safe }}{% if artist.location %},
-  "location": {{ artist.location | dump | safe }}{% endif %}{% if canonicalUrl %},
-  "url": {{ canonicalUrl | dump | safe }}{% endif %}{% if artist.bio %},
-  "description": {{ artist.bio | truncate(200) | dump | safe }}{% endif %}
+  "name": {{ artist.name | jsonld | safe }}{% if artist.location %},
+  "location": {{ artist.location | jsonld | safe }}{% endif %}{% if canonicalUrl %},
+  "url": {{ canonicalUrl | jsonld | safe }}{% endif %}{% if artist.bio %},
+  "description": {{ artist.bio | truncate(200) | jsonld | safe }}{% endif %}
 }
 </script>
 {% endblock %}

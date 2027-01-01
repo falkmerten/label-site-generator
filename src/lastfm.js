@@ -1,5 +1,7 @@
 'use strict'
 
+const { decodeEntities } = require('./decodeEntities')
+
 const https = require('https')
 
 const DELAY_MS = 300 // Last.fm allows 5 req/sec, we use ~3 req/sec
@@ -43,13 +45,8 @@ function stripHtml (html) {
     prev = text
     text = text.replace(/<[^>]*>/g, '')
   } while (text !== prev)
-  // Decode numeric character references
-  text = text.replace(/&#(\d+);/g, (_, code) => String.fromCharCode(Number(code)))
-  text = text.replace(/&#x([0-9a-fA-F]+);/g, (_, hex) => String.fromCharCode(parseInt(hex, 16)))
-  // Decode named entities via lookup (single pass, no chaining)
-  const entities = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ' }
-  text = text.replace(/&([a-z]+);/gi, (match, name) => entities[name.toLowerCase()] || match)
-  return text
+  // Decode numeric, hex and named entities (shared decoder, LSG-187)
+  return decodeEntities(text)
 }
 
 /**

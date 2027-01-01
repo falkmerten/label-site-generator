@@ -64,7 +64,7 @@ const CONFIG_SCHEMA = {
         enrichment: {
           type: 'array',
           items: { type: 'string', enum: ['spotify', 'songlink', 'youtubeMusic', 'lastfm', 'itunes', 'deezer', 'tidal', 'discogs'] },
-          description: 'Which enrichment sources to enable (default: all for bandcamp, lastfm-only for archive.org)'
+          description: 'Which enrichment sources to enable (default: all for bandcamp, lastfm-only for archive.org). "songlink" is still accepted so older configs validate, but it does nothing (LSG-175)'
         },
         accountType: {
           type: 'string',
@@ -167,6 +167,27 @@ const CONFIG_SCHEMA = {
       type: 'array',
       items: {
         type: ['string', 'object']
+      }
+    },
+    // Manual per-release corrections keyed by Bandcamp release id (LSG-181, src/releaseOverrides.js)
+    releaseOverrides: {
+      type: 'object',
+      additionalProperties: {
+        type: 'object',
+        properties: {
+          title: { type: 'string' },
+          slug: { type: 'string' },
+          type: { type: 'string', enum: ['single', 'ep', 'album'] },
+          formats: { type: 'array', items: { type: 'string', enum: ['Vinyl', 'CD', 'Cassette', 'Box Set', 'USB Stick'] } },
+          labels: {
+            type: 'array',
+            items: {
+              type: ['string', 'object'],
+              properties: { name: { type: 'string' }, url: { type: 'string' } }
+            }
+          },
+          note: { type: 'string' }
+        }
       }
     },
     newsletter: {

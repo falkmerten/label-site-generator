@@ -12,8 +12,8 @@
 {
   "@context": "https://schema.org",
   "@type": "WebPage",
-  "name": {{ title | dump | safe }}{% if canonicalUrl %},
-  "url": {{ canonicalUrl | dump | safe }}{% endif %}
+  "name": {{ title | jsonld | safe }}{% if canonicalUrl %},
+  "url": {{ canonicalUrl | jsonld | safe }}{% endif %}
 }
 </script>
 {% endblock %}

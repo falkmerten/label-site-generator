@@ -51,6 +51,10 @@ function totalDurationSeconds (album) {
  * @returns {'single'|'ep'|'album'}
  */
 function classifyReleaseType (album) {
+  // An explicit type (set by a release override, LSG-181) wins over the heuristic.
+  // Bandcamp's generic item_type is not stored here, so only a deliberate value counts.
+  const explicit = normalizeType(album && album.type)
+  if (explicit) return explicit
   if (album && typeof album.url === 'string' && /\/track\//.test(album.url)) return 'single'
 
   const rawTi = album && album.raw && album.raw.trackinfo
@@ -65,4 +69,18 @@ function classifyReleaseType (album) {
   return 'album'
 }
 
-module.exports = { classifyReleaseType, totalDurationSeconds }
+/**
+ * 'single' | 'ep' | 'album' for an explicit type value, null otherwise.
+ * @param {*} type
+ * @returns {'single'|'ep'|'album'|null}
+ */
+function normalizeType (type) {
+  if (!type || typeof type !== 'string') return null
+  const t = type.trim().toLowerCase()
+  if (t === 'single') return 'single'
+  if (t === 'ep') return 'ep'
+  if (t === 'lp' || t === 'album') return 'album'
+  return null
+}
+
+module.exports = { classifyReleaseType, totalDurationSeconds, normalizeType }

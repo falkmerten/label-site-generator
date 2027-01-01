@@ -91,12 +91,12 @@ describe('Property 6: Follow CTA URL construction', () => {
 
   test('special characters in artist name are properly encoded', () => {
     const specialNamesArb = fc.constantFrom(
-      "Fernando's Eyes",
-      'Art Noir & Friends',
+      "Artist's Name",
+      'Artist & Friends',
       'Mötley Crüe',
       'AC/DC',
       'Guns N\' Roses',
-      'The Search (DE)'
+      'Artist Name (DE)'
     )
 
     fc.assert(

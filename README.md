@@ -1,10 +1,10 @@
 # Label Site Generator
 
-**v5.2.7** — Static website generator for independent music labels and bands. Supports multiple data sources (Bandcamp, Internet Archive), enriches with streaming links, generates a complete branded website.
+**v5.2.9** — Static website generator for independent music labels and bands. Supports multiple data sources (Bandcamp, Internet Archive), enriches with streaming links, generates a complete branded website.
 
 [Quickstart](QUICKSTART.md) | [Full Documentation](https://github.com/falkmerten/label-site-generator/wiki)
 
-> **Maintenance mode**: Label Site Generator stays on version 5. It receives bugfixes and security fixes only — no new features. Security fixes are provided until **31 December 2027**.
+> **Active development** (since 31 December 2026): Label Site Generator is developed further as a full command-line tool. Planned are more data sources (Apple Music, SoundCloud, Setlist.fm) and more workflow features. The latest release receives bugfixes and security fixes.
 
 ---
 
@@ -16,7 +16,7 @@
 - **Single config file**: All content configuration in `content/config.json` (auto-generated on first run)
 - **Multiple data sources**: Bandcamp (default), Internet Archive (CC-licensed catalogs)
 - Streaming link enrichment (Spotify, Apple Music, Deezer, Tidal, YouTube Music, Amazon Music)
-- Automatic gap-fill via Songlink/Odesli (no API key needed)
+- Automatic gap-fill via YouTube Music, iTunes and Deezer (no API key needed), MusicFetch optional
 - Artist metadata from Last.fm (bios, listener stats, tags, similar artists)
 - Physical release data from Discogs (Vinyl, CD, Cassette, sell links)
 - Tour dates from Bandsintown (automatic, no API key needed)
@@ -49,7 +49,7 @@ The interactive onboarding asks for your data source:
 
 After source selection, the generator detects your account type, asks a few questions (theme, extra artists), scrapes your catalog, creates `content/config.json`, and builds a complete website to `dist/`.
 
-Use `--yes` to skip prompts (non-interactive mode, requires `BANDCAMP_URL` in `.env`).
+Use `--yes` to skip prompts (non-interactive mode, requires `BANDCAMP_URL` in `.env`). Without a terminal (CI, cron, piped input) the generator behaves as if `--yes` were given, except `--scrape --full`, which still needs `--yes`.
 
 ---
 
@@ -103,9 +103,12 @@ Auto-generated on first run. Key sections:
   },
   "artists": { },
   "stores": ["bandcamp"],
-  "newsletter": { "provider": null }
+  "newsletter": { "provider": null },
+  "releaseOverrides": { }
 }
 ```
+
+`releaseOverrides` holds manual per-release corrections (title, slug, type, formats, labels), keyed by Bandcamp release id. A changed slug gets a redirect from the old URL. See the wiki page Configuration.
 
 ---
 
@@ -113,10 +116,13 @@ Auto-generated on first run. Key sections:
 
 ```bash
 node generate.js                    # Generate from cache (offline, fast, ~2s)
-node generate.js --scrape           # Re-scrape from data source
+node generate.js --scrape           # Refresh from data source (only adds; changes go to the deviation list)
+node generate.js --deviations       # What Bandcamp changed; --accept / --dismiss
+node generate.js --scrape --full    # Full re-scrape (Bandcamp overwrites its fields)
 node generate.js --enrich           # Add streaming links (Spotify + Last.fm + gap-fill)
 node generate.js --scrape --enrich  # Full update
 node generate.js --deploy           # Generate + deploy to S3
+node generate.js --sync-live-history # Store past Bandsintown shows (concert archive)
 node generate.js --sync-up          # Upload workspace to S3 (backup/multi-machine)
 node generate.js --sync-down        # Download workspace from S3
 node generate.js --migrate          # Convert v4 config to v5 format
@@ -125,7 +131,7 @@ node generate.js --migrate          # Convert v4 config to v5 format
 ### Filters
 
 ```bash
-node generate.js --scrape --artist "Name"   # Re-scrape one artist
+node generate.js --scrape --artist "Name"   # Refresh one artist
 node generate.js --enrich --artist "Name"   # Enrich one artist
 node generate.js --enrich --force           # Re-enrich already-enriched albums
 ```
@@ -138,10 +144,10 @@ Run `node generate.js --help` for the full list.
 
 The enrichment pipeline adds streaming links and metadata to your albums:
 
-**Spotify** → **Songlink/Odesli** → **YouTube Music** → **Last.fm** → **iTunes/Deezer/Tidal** → **Discogs**
+**Spotify** → **YouTube Music** → **Last.fm** → **iTunes/Deezer/Tidal** → **Discogs**
 
 - **Spotify** (requires API key) — Spotify, Apple Music, Deezer links
-- **Songlink/Odesli** (automatic, no key) — YouTube Music, Amazon Music, SoundCloud, Pandora, Napster
+- **MusicFetch** (optional, RapidAPI key) — Amazon Music, SoundCloud and other links
 - **YouTube Music** (automatic, no key) — YouTube Music search fallback
 - **Last.fm** (requires API key, free) — Artist bios, listener stats, genre tags, similar artists
 - **Discogs** (requires token) — Physical formats, sell links
@@ -180,10 +186,24 @@ Generates the site, syncs `dist/` to S3, and invalidates CloudFront. Requires `A
 | `generate.js` | CLI entry point |
 | `src/generator.js` | Pipeline orchestrator |
 | `src/scraper.js` | Bandcamp scraper (config-aware) |
+| `src/refreshArtist.js` | Single-artist scrape, full re-scrape field preservation |
+| `src/appleMusic.js` | Apple Music API by UPC (opt-in, MusicKit key, ES256 developer token); iTunes Search without a key |
+| `src/liveHistory.js` | Concert archive: Bandsintown past events (`--sync-live-history`) plus own shows from `content/{artist}/live-history.json` |
+| `src/llmsTxt.js` | `llms.txt` for label sites: roster, latest releases, news, contact (after llmstxt.org) |
+| `src/smartlinks.js` | Streaming links from the label's smartlink pages (`content/smartlinks.json`: Feature.fm, LabelCaster, Linkfire, Makewaves), tracking removed |
+| `src/socialLinks.js` | Bandcamp band links (Facebook, Instagram, TikTok, X, Linktree) fill empty social links |
+| `src/externalLinks.js` | Links to other hosts open in a new tab (`target="_blank" rel="noopener"`) on every page |
+| `src/releaseOverrides.js` | Manual per-release corrections from `config.json` (title, slug, type, formats, labels) |
+| `src/releaseOwnership.js` | A release belongs to its main artist only (Spotify, Bandcamp band pages) |
+| `src/matchArtist.js` | Cached artist for a scraped one (URL, then name; name for split band accounts) |
+| `src/refreshMerge.js` | Refresh: Bandcamp only adds, other changes become deviations |
+| `src/deviations.js` | Deviation list `content/deviations.json` (`--deviations`, `--accept`, `--dismiss`) |
+| `src/mergeTracks.js` | Keeps track ISRCs, credits and Spotify-only tracks on re-scrape |
+| `src/normKey.js` | Comparison key for names and titles |
+| `src/prompt.js` | Interactive CLI prompt |
 | `src/archive.js` | Internet Archive data source |
 | `src/enricher.js` | Enrichment pipeline (Spotify/Last.fm/Discogs) |
 | `src/lastfm.js` | Last.fm API (bios, tags, listener stats, similar artists) |
-| `src/songlink.js` | Odesli API gap-fill (YouTube Music, Amazon, etc.) |
 | `src/youtubeMusic.js` | YouTube Music album search |
 | `src/bandsintown.js` | Bandsintown API (live events, fan engagement) |
 | `src/sync.js` | Workspace sync (S3 upload/download) |
@@ -194,6 +214,9 @@ Generates the site, syncs `dist/` to S3, and invalidates CloudFront. Requires `A
 | `src/migrator.js` | v4 → v5 config migration |
 | `src/themeResolver.js` | Theme CSS resolution |
 | `src/renderer.js` | Nunjucks template rendering |
+| `src/templateFilters.js` | Nunjucks filters (`nl2br` escapes, `jsonld` for JSON-LD blocks) |
+| `src/escapeHtml.js` | HTML escaping and http(s)-only URL check |
+| `src/decodeEntities.js` | HTML entity decoder for scraped text |
 | `src/merger.js` | Cache + content override merging |
 | `src/assets.js` | Asset copying + image optimization |
 

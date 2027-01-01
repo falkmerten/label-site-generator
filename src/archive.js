@@ -329,7 +329,7 @@ function transformItem (item, collectionId) {
       allTags.push(...parts)
     }
     // Filter noise tags (artist names, label names, generic terms)
-    const noiseLower = new Set(['afmusic', 'aenaos records', 'netlabel', 'creative commons', 'free music'])
+    const noiseLower = new Set(['netlabel', 'creative commons', 'free music'])
     const artistLower = (Array.isArray(metadata.creator) ? metadata.creator[0] : metadata.creator || '').toLowerCase()
     tags = allTags
       .filter(t => {

@@ -40,6 +40,8 @@ node generate.js --enrich
 
 **Tip**: Add Spotify artist URLs to `config.json` (`links.spotify`) to skip the search step and save API calls.
 
+**Spotify Developer Terms (from 7 January 2027)**: only Spotify IDs and URLs may be stored; Spotify content such as cover art, artist images and other metadata may not be kept. The generator therefore no longer downloads Spotify artist images or covers: artwork comes from Bandcamp or your own files. Release dates, labels and track lists read from Spotify are still written to `cache.json`; check the Terms for your use, the safe setup is to keep such facts in `content/` and use Spotify for links. Development Mode (now "Personal") is for personal, non-commercial use; a label site may need the Business tier.
+
 ## Last.fm (artist metadata — recommended)
 
 Provides artist bios, listener/play count stats, genre tags, and similar artist recommendations. Free, unlimited API access.
@@ -109,24 +111,18 @@ Enables YouTube video embedding and channel sync on artist pages.
 YOUTUBE_API_KEY=your_api_key
 ```
 
-## Gap-Fill APIs (automatic, no credentials needed)
+## Gap-Fill APIs
 
-During `--enrich`, the generator automatically queries these services to fill streaming links that Spotify didn't return. No API keys required:
+During `--enrich`, the generator queries these services to fill streaming links that Spotify didn't return:
 
-- **Songlink / Odesli** — YouTube Music, Amazon Music, SoundCloud, Pandora, Napster links (free, no auth). Rate limit: 10 req/min (~18 minutes for 183 albums).
+- **YouTube Music** — album search (free, no auth)
 - **Apple Music / iTunes** — UPC lookup via iTunes Search API (free, no auth)
 - **Deezer** — UPC lookup via Deezer public API (free, no auth)
-- **MusicFetch** — Amazon Music and other platform links (free, no auth)
+- **MusicFetch** — Amazon Music, SoundCloud and other platform links (optional, needs `MUSICFETCH_RAPIDAPI_KEY`)
 
 These run automatically after Spotify enrichment. If a link is already present, the gap-fill skips it.
 
-### Songlink / Odesli (automatic gap-fill)
-
-Provides YouTube Music, Amazon Music, SoundCloud, Pandora, and Napster links by resolving your Spotify album URLs through the Odesli/Songlink API. No API key needed — runs automatically during `--enrich`.
-
-**Rate limit**: 10 requests per minute. For a catalog of 183 albums, expect ~18 minutes for the Songlink step on first run. Subsequent runs skip albums that already have all links or returned empty previously.
-
-**How it works**: For each album with a Spotify URL, Songlink queries the Odesli API to find matching releases on other platforms. Links are merged into `streamingLinks` without overwriting existing values. If no links are found, the album is marked as checked to avoid repeated lookups.
+Songlink/Odesli was removed in v5.2.10: Odesli closed its keyless API on 31 July 2026. `"songlink"` in `source.enrichment` is still accepted but does nothing.
 
 ## Ghost CMS (news)
 
@@ -203,4 +199,4 @@ No configuration needed. If a rate limit is hit, the generator waits and retries
 | Basic | Spotify | + Spotify, Apple Music, Deezer links (via gap-fill) |
 | Recommended | Spotify + Last.fm + Discogs + Tidal | + All streaming links, bios, tags, listener stats, physical formats, live events |
 
-Songlink (YouTube Music, Amazon Music, SoundCloud, Pandora, Napster) runs automatically at all tiers when a Spotify URL is present — no API key needed. Bandsintown events are fetched automatically when configured.
+YouTube Music search runs automatically at all tiers — no API key needed. Bandsintown events are fetched automatically when configured.

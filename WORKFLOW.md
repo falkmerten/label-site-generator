@@ -1,6 +1,6 @@
 # Workflow (v5.2)
 
-> Label Site Generator stays on version 5 and receives bugfixes and security fixes only. Items marked "Planned" below are not scheduled.
+> Items marked "Planned" below are not scheduled yet.
 
 ## Overview
 
@@ -31,7 +31,7 @@ Triggered when there is no `cache.json` and no `content/config.json`.
 3. Summary (what was detected, what is missing, next steps)
 ```
 
-`--yes` / `-y` skips every prompt and uses the defaults. `--theme <name>` only skips the theme prompt.
+`--yes` / `-y` skips every prompt and uses the defaults. `--theme <name>` only skips the theme prompt. Without a terminal (CI, cron, piped input) the generator behaves as if `--yes` were given, except `--scrape --full`, which still needs `--yes`.
 
 **Recovery:** if a previous first run was aborted after the scrape (cache exists, no `config.json`), the next run asks only the theme prompt and generates `config.json` from the cache.
 
@@ -44,8 +44,11 @@ Triggered when there is no `cache.json` and no `content/config.json`.
 | Command | What it does |
 |---------|--------------|
 | `node generate.js` | Render the site from `cache.json` (no network scrape) |
-| `node generate.js --scrape` | Re-scrape all artists from Bandcamp, then render |
-| `node generate.js --scrape --artist "Name"` | Re-scrape one artist (no render) |
+| `node generate.js --scrape` | Refresh all artists from Bandcamp (only adds, see below), then render |
+| `node generate.js --scrape --artist "Name"` | Refresh one artist (no render) |
+| `node generate.js --deviations` | List what Bandcamp changed since the last accepted state |
+| `node generate.js --accept <sel>` / `--dismiss <sel>` | Take Bandcamp's value over / keep ours |
+| `node generate.js --scrape --full` | Full re-scrape: Bandcamp overwrites its fields (asks first) |
 | `node generate.js --enrich` | Add streaming links, Last.fm data, etc., then render |
 | `node generate.js --enrich --force` | Re-enrich albums that were already enriched |
 | `node generate.js --scrape --enrich` | Scrape, **then** enrich, then render |
@@ -54,9 +57,41 @@ Triggered when there is no `cache.json` and no `content/config.json`.
 
 Full list: `node generate.js --help`.
 
-### Re-scraping keeps enrichment
+### Refresh: Bandcamp only adds
 
-A re-scrape (full or `--artist`) refreshes Bandcamp data but carries over everything enrichment added: streaming links, UPCs, Discogs data, Last.fm data, physical formats, presave URLs, release dates set by enrichment, and the established page slugs (so URLs don't change). The one exception: if Bandcamp now lists physical packages for an album, physical formats are re-derived from Bandcamp.
+`--scrape` (whole label or `--artist`) is a refresh. Bandcamp only **adds** to the cache:
+
+- new releases and new artists are added as scraped
+- empty fields of existing releases are filled
+- tracks are appended when Bandcamp only added tracks
+
+Every other Bandcamp change (title, about text, credits, artwork, track list, packages, tags, URL, and the artist's location, bio, photo and band links) goes to the **deviation list** `content/deviations.json` instead of overwriting the cache. So corrections you made in the cache stay, and nothing changes without you seeing it.
+
+The comparison is with the last accepted Bandcamp state kept in the release's `raw` data, not with the cache field. A title you corrected is therefore no deviation as long as Bandcamp keeps showing the same title.
+
+```bash
+node generate.js --deviations                  # list open entries (with --artist: one artist)
+node generate.js --accept artist-slug/         # take Bandcamp's values for one artist
+node generate.js --accept artist-slug/123456/  # ... for one release (Bandcamp id)
+node generate.js --accept <id>                 # ... for one entry (id shown by --deviations)
+node generate.js --dismiss <id>                # keep ours
+```
+
+`--accept` writes the Bandcamp value and moves the stored snapshot forward. `--dismiss` keeps ours until Bandcamp shows a different value again. Entries Bandcamp no longer shows (changed back, or accepted) drop out on the next refresh. Releases whose page failed to load keep their entries. A changed title never changes the page URL: the slug stays.
+
+Releases missing from Bandcamp are never dropped; they are kept with `missingSince`, and `--cleanup` lists them (section "Missing from Bandcamp scrape"). Remove a release from `cache.json` by hand once you know it was taken down; a release that comes back loses the marker.
+
+### Release ownership
+
+A release belongs to an artist only when the artist is its main (first-listed) artist. Spotify lists an artist on remixes and guest appearances on other bands' releases; those are skipped when Spotify-only releases are added. A Bandcamp band page can show releases of another band: `--scrape --artist` takes only the releases whose Bandcamp artist is this artist (or starts with it, e.g. "Artist feat. Guest").
+
+A band account with releases of several artists is split into one artist per release artist (regrouping). These artists share one Bandcamp URL, so they are matched by name; `--scrape --artist` for one of them takes only its own releases, leaves its name, bio and photo as they are (the page belongs to the account's band), and compilations stay with the compilation group.
+
+### Full re-scrape keeps enrichment
+
+`--scrape --full` is the old behaviour: Bandcamp overwrites title, tracks, tags, image and raw data. It asks first (`--yes` skips the question). Everything enrichment added is carried over: streaming links, UPCs, Discogs data, Last.fm data, physical formats, presave URLs, release dates set by enrichment, track ISRCs and credits, Spotify-only tracks, and the established page slugs (so URLs don't change). If Bandcamp now lists physical packages for an album, physical formats are re-derived from Bandcamp.
+
+The full re-scrape never drops anything either: releases and whole artists the scrape did not return stay in the cache, Bandcamp releases stamped `missingSince` (the run prints how many). A release whose page failed to load is kept without the marker. All other cached artist fields the scrape does not deliver (photo, links, events) and the artist slug are kept as well.
 
 ### Cache backups
 
@@ -88,9 +123,10 @@ If a sync backend is configured (`sync` section in `config.json`, or `SYNC_BUCKE
 | Legacy env fallbacks | ⚠️ Partial | Still read as fallbacks when config.json lacks a value: `SITE_NAME`/`LABEL_NAME` (renderer), `SITE_THEME`, `SITE_URL`, `NEWSLETTER_*`, `LABEL_*_URL` social links, and others. Planned for removal |
 | Config-driven scraping | ✅ Done | Artists with bandcampUrl in config are scraped |
 | Re-scrape keeps enrichment | ✅ Done | Full and single-artist scrape, with cache backup |
+| Refresh with deviation list | ✅ Done | `--scrape` only adds; changes go to `content/deviations.json` (LSG-179) |
 | UPC from Bandcamp scrape | ✅ Done | raw.current.upc extracted |
 | UPC from CSV | ✅ Done | Matched by Bandcamp album ID (RFC 4180 CSV parsing) |
-| Unicode-normalized deduplication | ✅ Done | Amáutica/AMAUTICA handled |
+| Unicode-normalized deduplication | ✅ Done | accented/upper-case names handled |
 | Artist placeholder SVG | ✅ Done | Band silhouette for missing photos |
 | Consistent hero banners | ✅ Done | Artist photo, logo as fallback, same height |
 | Lightweight Spotify enrichment | ✅ Done | 2-3 calls/artist, links only |
@@ -302,11 +338,10 @@ Per artist:
 2. Fetch album links from Spotify (1-2 pagination calls, limit=10)
 3. Title-match: BC album ↔ Spotify album (local, Unicode-normalized)
 4. Assign Spotify link to BC album
-5. Songlink gap-fill (YouTube Music, Amazon Music, SoundCloud, Pandora, Napster)
-6. Further link sources: YouTube Music, iTunes, Deezer, Tidal (Tidal needs credentials)
-7. Discogs (only if "discogs" in stores): physical formats, sell links
-8. Last.fm: artist bio, listener stats, genre tags, similar artists
-9. Save Spotify URL to config.json (write-back)
+5. Further link sources: YouTube Music, iTunes, Deezer, Tidal (Tidal needs credentials), MusicFetch (optional)
+6. Discogs (only if "discogs" in stores): physical formats, sell links
+7. Last.fm: artist bio, listener stats, genre tags, similar artists
+8. Save Spotify URL to config.json (write-back)
 ```
 
 Already-enriched albums are skipped unless `--force` is given. `--tidal-only` re-checks Tidal links only.

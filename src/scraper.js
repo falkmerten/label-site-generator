@@ -342,7 +342,7 @@ async function scrapeLabel (labelUrl, apiCredentials, contentDir = './content', 
   const primaryArtist = artists[0]
   if (primaryArtist && primaryArtist.albums.length > 0) {
     const singleArtist = primaryArtist
-    // Group albums by normalized artist name (handles "Amáutica" vs "AMAUTICA" as same artist)
+    // Group albums by normalized artist name (handles "Artísta" vs "ARTISTA" as same artist)
     const normalizeKey = s => s.toLowerCase().trim().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
     const albumsByKey = {}       // normalized key → albums[]
     const bestNameByKey = {}     // normalized key → best display name (prefer accents + mixed case)
@@ -388,7 +388,7 @@ async function scrapeLabel (labelUrl, apiCredentials, contentDir = './content', 
   }
 
   // ── Deduplicate artists by name (regrouped + extra may overlap) ───────────
-  // Use Unicode-normalized key so "Amáutica" and "AMAUTICA" match
+  // Use Unicode-normalized key so "Artísta" and "ARTISTA" match
   const artistsByName = new Map()
   for (const artist of artists) {
     const key = artist.name.toLowerCase().trim()
