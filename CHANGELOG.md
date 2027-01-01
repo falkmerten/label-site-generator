@@ -6,6 +6,10 @@
 
 ### Unreleased
 
+---
+
+### v5.4.0 — 2027-01-01
+
 **Fix: runs without a terminal, Font Awesome from any folder (LSG-188)**
 
 - Without a terminal (CI, cron, piped input) the generator no longer stops at a question: the run ended silently with exit 0 at the Bandcamp catalogue CSV question and nothing was scraped. It now takes the defaults, as with `--yes`; `--scrape --full` still needs `--yes` (`src/prompt.js` `isInteractive`, `src/generator.js`, `generate.js`)
