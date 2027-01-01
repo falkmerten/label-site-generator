@@ -120,7 +120,7 @@ If a sync backend is configured (`sync` section in `config.json`, or `SYNC_BUCKE
 | Refresh with deviation list | ✅ Done | `--scrape` only adds; changes go to `content/deviations.json` (LSG-179) |
 | UPC from Bandcamp scrape | ✅ Done | raw.current.upc extracted |
 | UPC from CSV | ✅ Done | Matched by Bandcamp album ID (RFC 4180 CSV parsing) |
-| Unicode-normalized deduplication | ✅ Done | Amáutica/AMAUTICA handled |
+| Unicode-normalized deduplication | ✅ Done | accented/upper-case names handled |
 | Artist placeholder SVG | ✅ Done | Band silhouette for missing photos |
 | Consistent hero banners | ✅ Done | Artist photo, logo as fallback, same height |
 | Lightweight Spotify enrichment | ✅ Done | 2-3 calls/artist, links only |

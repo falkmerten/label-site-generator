@@ -4,7 +4,7 @@
  * Spotify searchAlbum Validation Tests
  *
  * Tests the scoring logic and safety guards for the Spotify search fallback.
- * Covers edge cases like short artist names ((((S)))), partial matches,
+ * Covers edge cases like short artist names ((((X)))), partial matches,
  * and false positive prevention.
  */
 
@@ -30,9 +30,9 @@ const normalise = s => s.toLowerCase().replace(/[^a-z0-9]/g, '')
 // 1. Exact match (artist + album + type) → score 4
 // ---------------------------------------------------------------------------
 describe('Score 4: exact match (artist + album + type)', () => {
-  test('Golden Apes — exact album match scores 4', () => {
-    const item = mockItem('Golden Apes', 'Malvs', 'album')
-    const score = scoreSearchResult(item, normalise('Golden Apes'), normalise('Malvs'), 'album')
+  test('Artist Name — exact album match scores 4', () => {
+    const item = mockItem('Artist Name', 'Tides', 'album')
+    const score = scoreSearchResult(item, normalise('Artist Name'), normalise('Tides'), 'album')
     expect(score).toBe(4)
   })
 
@@ -56,9 +56,9 @@ describe('Score 4: exact match (artist + album + type)', () => {
 // 2. Artist + album match, type mismatch → score 3
 // ---------------------------------------------------------------------------
 describe('Score 3: artist + album match, type mismatch', () => {
-  test('Golden Apes — album match but wrong type scores 3', () => {
-    const item = mockItem('Golden Apes', 'Malvs', 'single')
-    const score = scoreSearchResult(item, normalise('Golden Apes'), normalise('Malvs'), 'album')
+  test('Artist Name — album match but wrong type scores 3', () => {
+    const item = mockItem('Artist Name', 'Tides', 'single')
+    const score = scoreSearchResult(item, normalise('Artist Name'), normalise('Tides'), 'album')
     expect(score).toBe(3)
   })
 
@@ -81,9 +81,9 @@ describe('Score 3: artist + album match, type mismatch', () => {
 // 3. Artist match only (no album match) → score 0 (REJECTED)
 // ---------------------------------------------------------------------------
 describe('Score 0: artist-only match rejected', () => {
-  test('Golden Apes — right artist, wrong album scores 0', () => {
-    const item = mockItem('Golden Apes', 'Completely Different Album', 'album')
-    const score = scoreSearchResult(item, normalise('Golden Apes'), normalise('Malvs'), 'album')
+  test('Artist Name — right artist, wrong album scores 0', () => {
+    const item = mockItem('Artist Name', 'Completely Different Album', 'album')
+    const score = scoreSearchResult(item, normalise('Artist Name'), normalise('Tides'), 'album')
     expect(score).toBe(0)
   })
 
@@ -108,12 +108,12 @@ describe('Score 0: artist-only match rejected', () => {
 })
 
 // ---------------------------------------------------------------------------
-// 4. (((S))) edge case — short artist name protection
+// 4. (((X))) edge case — short artist name protection
 // ---------------------------------------------------------------------------
-describe('Short artist name protection: (((S)))', () => {
-  test('(((S))) normalises to "s" (length 1) — searchAlbum would skip entirely', () => {
-    const artistNorm = normalise('(((S)))')
-    expect(artistNorm).toBe('s')
+describe('Short artist name protection: (((X)))', () => {
+  test('(((X))) normalises to "x" (length 1) — searchAlbum would skip entirely', () => {
+    const artistNorm = normalise('(((X)))')
+    expect(artistNorm).toBe('x')
     expect(artistNorm.length).toBe(1)
     // searchAlbum returns null for targetArtist.length < 2
   })
@@ -146,8 +146,8 @@ describe('Short artist name protection: (((S)))', () => {
 // ---------------------------------------------------------------------------
 describe('Score 0: no artist match', () => {
   test('completely different artist scores 0', () => {
-    const item = mockItem('Radiohead', 'Malvs', 'album')
-    const score = scoreSearchResult(item, normalise('Golden Apes'), normalise('Malvs'), 'album')
+    const item = mockItem('Radiohead', 'Tides', 'album')
+    const score = scoreSearchResult(item, normalise('Artist Name'), normalise('Tides'), 'album')
     expect(score).toBe(0)
   })
 
@@ -173,20 +173,20 @@ describe('Score 0: no artist match', () => {
 // ---------------------------------------------------------------------------
 describe('Score 2: partial album match', () => {
   test('long artist + partial album match with matching type scores 2', () => {
-    // "Golden Apes" (10 chars normalised) searching for "malvsdeluxeedition"
-    // Result album "malvsdeluxeeditionremastered" contains "malvsdeluxe" (first 12 chars)
-    const item = mockItem('Golden Apes', 'Malvs Deluxe Edition Remastered', 'album')
-    const score = scoreSearchResult(item, normalise('Golden Apes'), normalise('Malvs Deluxe Edition'), 'album')
-    // targetAlbum = "malvsdeluxeedition" (18 chars, >= 6)
-    // slice(0, 12) = "malvsdeluxee"
-    // iAlbum = "malvsdeluxeeditionremastered" includes "malvsdeluxee" → true
+    // "Artist Name" (10 chars normalised) searching for "tidesdeluxeedition"
+    // Result album "tidesdeluxeeditionremastered" contains "tidesdeluxe" (first 12 chars)
+    const item = mockItem('Artist Name', 'Tides Deluxe Edition Remastered', 'album')
+    const score = scoreSearchResult(item, normalise('Artist Name'), normalise('Tides Deluxe Edition'), 'album')
+    // targetAlbum = "tidesdeluxeedition" (18 chars, >= 6)
+    // slice(0, 12) = "tidesdeluxee"
+    // iAlbum = "tidesdeluxeeditionremastered" includes "tidesdeluxee" → true
     expect(score).toBe(2)
   })
 
   test('short target album (< 6 chars) never gets partial match', () => {
-    const item = mockItem('Golden Apes', 'Malvs Extended', 'album')
-    const score = scoreSearchResult(item, normalise('Golden Apes'), normalise('Malvs'), 'album')
-    // targetAlbum = "malvs" (5 chars, < 6) → no partial match
+    const item = mockItem('Artist Name', 'Tides Extended', 'album')
+    const score = scoreSearchResult(item, normalise('Artist Name'), normalise('Tides'), 'album')
+    // targetAlbum = "tides" (5 chars, < 6) → no partial match
     expect(score).toBe(0)
   })
 })
@@ -197,13 +197,13 @@ describe('Score 2: partial album match', () => {
 describe('Null safety', () => {
   test('item with no artists array scores 0', () => {
     const item = { name: 'Test', album_type: 'album', artists: [], external_urls: {}, id: 'x' }
-    const score = scoreSearchResult(item, 'goldenapes', 'test', null)
+    const score = scoreSearchResult(item, 'artistname', 'test', null)
     expect(score).toBe(0)
   })
 
   test('item with empty name scores 0 unless target is also empty', () => {
-    const item = mockItem('Golden Apes', '', 'album')
-    const score = scoreSearchResult(item, normalise('Golden Apes'), normalise('Malvs'), 'album')
+    const item = mockItem('Artist Name', '', 'album')
+    const score = scoreSearchResult(item, normalise('Artist Name'), normalise('Tides'), 'album')
     expect(score).toBe(0)
   })
 })
@@ -213,8 +213,8 @@ describe('Null safety', () => {
 // ---------------------------------------------------------------------------
 describe('Case insensitivity', () => {
   test('mixed case artist and album still match', () => {
-    const item = mockItem('GOLDEN APES', 'MALVS', 'album')
-    const score = scoreSearchResult(item, normalise('golden apes'), normalise('malvs'), 'album')
+    const item = mockItem('ARTIST NAME', 'TIDES', 'album')
+    const score = scoreSearchResult(item, normalise('artist name'), normalise('tides'), 'album')
     expect(score).toBe(4)
   })
 })
@@ -223,9 +223,9 @@ describe('Case insensitivity', () => {
 // 9. Special characters in names
 // ---------------------------------------------------------------------------
 describe('Special characters', () => {
-  test('Amáutica with accents matches normalised version', () => {
-    const item = mockItem('Amáutica', 'El Fin del Mundo', 'album')
-    const score = scoreSearchResult(item, normalise('Amáutica'), normalise('El Fin del Mundo'), 'album')
+  test('Artísta Nueva with accents matches normalised version', () => {
+    const item = mockItem('Artísta Nueva', 'El Título', 'album')
+    const score = scoreSearchResult(item, normalise('Artísta Nueva'), normalise('El Título'), 'album')
     expect(score).toBe(4)
   })
 
@@ -241,10 +241,10 @@ describe('Special characters', () => {
 // ---------------------------------------------------------------------------
 describe('Score monotonicity', () => {
   test('exact+type >= exact > partial > no-match', () => {
-    const target = { artist: normalise('Golden Apes'), album: normalise('Malvs Deluxe Edition') }
+    const target = { artist: normalise('Artist Name'), album: normalise('Tides Deluxe Edition') }
 
-    const exactType = scoreSearchResult(mockItem('Golden Apes', 'Malvs Deluxe Edition', 'album'), target.artist, target.album, 'album')
-    const exactNoType = scoreSearchResult(mockItem('Golden Apes', 'Malvs Deluxe Edition', 'single'), target.artist, target.album, 'album')
+    const exactType = scoreSearchResult(mockItem('Artist Name', 'Tides Deluxe Edition', 'album'), target.artist, target.album, 'album')
+    const exactNoType = scoreSearchResult(mockItem('Artist Name', 'Tides Deluxe Edition', 'single'), target.artist, target.album, 'album')
     const noMatch = scoreSearchResult(mockItem('Radiohead', 'OK Computer', 'album'), target.artist, target.album, 'album')
 
     expect(exactType).toBe(4)

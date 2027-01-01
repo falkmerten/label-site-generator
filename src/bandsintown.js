@@ -7,7 +7,7 @@ const TIMEOUT_MS = 10000
 
 /**
  * Makes a GET request to the Bandsintown API with a 10s timeout.
- * @param {string} path - API path (e.g. /artists/Fernando%27s%20Eyes?app_id=...)
+ * @param {string} path - API path (e.g. /artists/Artist%27s%20Name?app_id=...)
  * @returns {Promise<{statusCode: number, body: Object|Array|null}>}
  */
 function bitGet (path) {

@@ -6,6 +6,12 @@
 
 ### Unreleased
 
+**Chore: placeholders instead of real names in code and tests (LSG-189)**
+
+- Tests and code comments used real artist and label names; they now use placeholders ("Artist Name", "Your Label", example URLs). Test behaviour is unchanged
+- `src/archive.js`: the Internet Archive tag filter no longer lists two label-specific names
+- Files: `src/archive.js`, `src/bandsintown.js`, `src/configLoader.js`, `src/discogs.js`, `src/elasticstage.js`, `src/scraper.js`, `src/youtube.js`, WORKFLOW, 7 test files
+
 **Fix: full re-scrape keeps missing releases and artists (LSG-180)**
 
 - `--scrape --full` for the whole label no longer drops releases or artists the scrape did not return (a Bandcamp outage could delete them from the cache). They are kept, Bandcamp releases stamped `missingSince`; the run prints how many. Other cached artist fields the scrape does not deliver and the artist slug are kept too (port of Pro's mergeEnrichment into `preserveEnrichment`, `src/refreshArtist.js`)

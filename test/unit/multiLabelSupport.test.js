@@ -30,12 +30,12 @@ function normalizeLabelUrls (album) {
 describe('Template rendering: multi-label support', () => {
   test('single label with URL renders as one link', () => {
     const album = {
-      labelName: 'Aenaos Records',
-      labelUrls: ['https://www.discogs.com/label/1648817']
+      labelName: 'Your Label',
+      labelUrls: ['https://www.discogs.com/label/1000001']
     }
     const rendered = env.renderString(labelTemplate, { album })
 
-    expect(rendered).toContain('<a href="https://www.discogs.com/label/1648817" target="_blank" rel="noopener noreferrer">Aenaos Records</a>')
+    expect(rendered).toContain('<a href="https://www.discogs.com/label/1000001" target="_blank" rel="noopener noreferrer">Your Label</a>')
     expect(rendered).not.toContain(' / ')
   })
 
@@ -146,7 +146,7 @@ describe('Merger normalization: backward compatibility', () => {
 describe('Template rendering: discogsLabel linking', () => {
   test('single discogsLabel with URL renders as linked', () => {
     const album = {
-      labelName: 'Aenaos Records',
+      labelName: 'Your Label',
       labelUrls: null,
       discogsLabel: 'Icy Cold Records',
       discogsLabelUrls: ['https://www.discogs.com/label/555']
@@ -157,13 +157,13 @@ describe('Template rendering: discogsLabel linking', () => {
   })
 
   test('multi-label discogsLabel filters out duplicate of labelName and links the rest', () => {
-    // (((S))) Black Dog case: labelName=Aenaos Records, discogsLabel=Label A / Label B / Label C
+    // Co-release case: labelName=Your Label, discogsLabel=Label A / Label B / Label C
     const album = {
-      labelName: 'Aenaos Records',
-      labelUrls: ['https://www.discogs.com/label/1648817'],
+      labelName: 'Your Label',
+      labelUrls: ['https://www.discogs.com/label/1000001'],
       discogsLabel: 'Label A / Label B / Label C',
       discogsLabelUrls: [
-        'https://www.discogs.com/label/1648817',
+        'https://www.discogs.com/label/1000001',
         'https://www.discogs.com/label/222',
         'https://www.discogs.com/label/333'
       ]
@@ -171,7 +171,7 @@ describe('Template rendering: discogsLabel linking', () => {
     const rendered = env.renderString(discogsLabelTemplate, { album })
 
     // Label A should be filtered out (already in labelName)
-    expect(rendered).not.toMatch(/>Aenaos Records</)
+    expect(rendered).not.toMatch(/>Your Label</)
     // Label B and Label C should be linked
     expect(rendered).toContain('<a href="https://www.discogs.com/label/222" target="_blank" rel="noopener noreferrer">Label B</a>')
     expect(rendered).toContain('<a href="https://www.discogs.com/label/333" target="_blank" rel="noopener noreferrer">Label C</a>')
@@ -191,7 +191,7 @@ describe('Template rendering: discogsLabel linking', () => {
 
   test('no discogsLabel renders nothing', () => {
     const album = {
-      labelName: 'Aenaos Records',
+      labelName: 'Your Label',
       discogsLabel: null,
       discogsLabelUrls: null
     }
@@ -202,9 +202,9 @@ describe('Template rendering: discogsLabel linking', () => {
 
   test('discogsLabel same as labelName renders nothing', () => {
     const album = {
-      labelName: 'Aenaos Records',
-      discogsLabel: 'Aenaos Records',
-      discogsLabelUrls: ['https://www.discogs.com/label/1648817']
+      labelName: 'Your Label',
+      discogsLabel: 'Your Label',
+      discogsLabelUrls: ['https://www.discogs.com/label/1000001']
     }
     const rendered = env.renderString(discogsLabelTemplate, { album })
 
