@@ -6,6 +6,10 @@
 
 ### Unreleased
 
+---
+
+### v5.2.10 — 2027-01-01
+
 **Fix: Songlink removed, no Spotify images (LSG-175)**
 
 - Songlink/Odesli closed its keyless API on 31 July 2026; every lookup failed, and `--enrich` retried all albums on every run without finding anything. The step and `src/songlink.js` are removed. `"songlink"` in `source.enrichment` is still accepted so older configs validate, but it does nothing. YouTube Music, iTunes, Deezer and Tidal keep their own lookups; Amazon Music and SoundCloud links come from MusicFetch (optional) or by hand
