@@ -4,6 +4,8 @@ const bandcamp = require('./bandcamp.js')
 const { readCache, writeCache } = require('./cache')
 const { toSlug, assignSlugs, bcIdOf } = require('./slugs')
 const readline = require('readline')
+const { mergeTracks } = require('./mergeTracks')
+const { sameKey } = require('./normKey')
 
 const DELAY_MS = 1500
 
@@ -55,6 +57,8 @@ function preserveAlbumEnrichment (existing, album) {
   if (album.raw && album.raw.packages && album.raw.packages.length > 0) {
     delete album.physicalFormats
   }
+  // Track-level data (ISRC, credits, lyrics) and Spotify-only tracks survive
+  album.tracks = mergeTracks(album.tracks, existing.tracks)
   if (existing.releaseDate) album.releaseDate = existing.releaseDate
   if (existing.slug) album.slug = existing.slug
 }
@@ -261,14 +265,21 @@ async function promptConflictResolution (conflicts) {
 }
 
 /**
- * Re-scrapes a single artist and updates the cache in place.
- * Matches by artist name or slug.
- * Preserves all enrichment fields and retains albums that disappear from Bandcamp.
+ * Scrapes a single artist and updates the cache in place. Matches by artist name or slug.
+ *
+ * mode 'refresh' (default, `--scrape`, LSG-179): Bandcamp only adds - new releases,
+ *   empty fields, appended tracks; every other Bandcamp change goes to content/deviations.json
+ *   (src/refreshMerge.js, src/deviations.js).
+ * mode 'full' (`--scrape --full`): the old re-scrape - Bandcamp gives title, tracks, tags,
+ *   image and raw; enrichment fields, slug and date are preserved.
+ * Either way albums that disappear from Bandcamp are retained.
  *
  * @param {string} cachePath
  * @param {string} artistFilter - artist name or slug to match
+ * @param {{ mode?: 'refresh'|'full', contentDir?: string }} [opts]
  */
-async function refreshArtist (cachePath, artistFilter) {
+async function refreshArtist (cachePath, artistFilter, opts = {}) {
+  const mode = opts.mode || 'refresh'
   const data = await readCache(cachePath)
   if (!data) {
     console.error('[refresh-artist] No cache found — run without flags first.')
@@ -311,11 +322,13 @@ async function refreshArtist (cachePath, artistFilter) {
   if (albumUrls.length === 0) albumUrls = (artistInfo.albums || []).map(a => a.url)
 
   const scrapedAlbums = []
+  const failedUrls = []
   for (const albumUrl of albumUrls) {
     try {
       console.log(`  → Album: ${albumUrl}`)
       await delay(DELAY_MS)
       const albumInfo = await bandcamp.getAlbumInfo(albumUrl)
+      if (!albumInfo) failedUrls.push(albumUrl)
       if (albumInfo) {
         scrapedAlbums.push({
           url: albumUrl,
@@ -329,10 +342,15 @@ async function refreshArtist (cachePath, artistFilter) {
       }
     } catch (err) {
       console.error(`    Error fetching album: ${err.message}`)
+      failedUrls.push(albumUrl)
     }
   }
 
-  console.log(`  ✓ ${artistInfo.name} — ${scrapedAlbums.length} album(s) scraped`)
+  console.log(`  ✓ ${artistInfo.name} — ${scrapedAlbums.length} album(s) scraped${failedUrls.length ? `, ${failedUrls.length} page(s) failed` : ''}`)
+
+  if (mode === 'refresh') {
+    return applyRefresh({ data, artist, artistInfo, scrapedAlbums, albumUrls, failedUrls, cachePath, artistFilter, contentDir: opts.contentDir })
+  }
 
   // Detect conflicts before applying changes
   const conflicts = detectConflicts(artist, scrapedAlbums)
@@ -465,8 +483,97 @@ async function refreshArtist (cachePath, artistFilter) {
   console.log(`Cache updated for ${artistInfo.name}.`)
 }
 
+/**
+ * Refresh mode (LSG-179): merges the scrape with refreshMerge (add/fill only), records the
+ * deviations, normalises the titles of NEW releases against Spotify, loads upcoming releases,
+ * assigns slugs to new releases and writes the cache.
+ */
+async function applyRefresh ({ data, artist, artistInfo, scrapedAlbums, albumUrls, failedUrls = [], cachePath, artistFilter, contentDir }) {
+  // required here: refreshMerge needs this module's field lists (circular at load time)
+  const { refreshArtistData } = require('./refreshMerge')
+  const deviations = require('./deviations')
+  const dir = contentDir || process.env.CONTENT_DIR || './content'
+
+  const r = refreshArtistData(artist, {
+    name: artistInfo.name,
+    location: artistInfo.location,
+    description: artistInfo.description,
+    coverImage: artistInfo.coverImage,
+    bandLinks: artistInfo.bandLinks,
+    albums: scrapedAlbums
+  }, { listedUrls: new Set(albumUrls) })
+
+  const idx = data.artists.indexOf(artist)
+  data.artists[idx] = r.artist
+
+  for (const a of r.added) console.log(`  + new release: ${a.title}`)
+  for (const n of r.notes) console.log(`  · ${n}`)
+
+  // Spotify title normalisation only for releases this run added; established titles stay
+  if (r.added.length > 0) await normaliseNewTitles(r.artist, r.added)
+
+  const artistSlug = r.artist.slug || toSlug(r.artist.name)
+  // Releases whose page failed to load were not compared: keep their deviations
+  const unchecked = uncheckedReleases(artist.albums || [], failedUrls)
+  const m = deviations.merge(deviations.load(dir), r.deviations, [artistSlug], undefined, { unchecked })
+  deviations.save(dir, m.list)
+  const open = m.list.entries.filter(e => e.artist === artistSlug && e.status === 'open').length
+  console.log(`  Deviations: ${m.opened} new, ${m.kept} unchanged, ${m.resolved} resolved${m.unchecked ? `, ${m.unchecked} kept (page not loaded)` : ''} -> ${open} open for ${r.artist.name} (node generate.js --deviations)`)
+
+  const { loadUpcoming } = require('./upcoming')
+  const upcomingCount = await loadUpcoming(dir, data, artistFilter)
+  if (upcomingCount > 0) console.log(`Added ${upcomingCount} upcoming release(s) for ${r.artist.name}.`)
+
+  // Fix slugs for new releases now (established slugs are kept by assignSlugs)
+  data.artists = assignSlugs(data.artists)
+
+  await writeCache(cachePath, data)
+  console.log(`Cache updated for ${r.artist.name} (refresh: ${r.added.length} added, ${r.deviations.length} deviation(s)).`)
+  return { added: r.added.length, deviations: r.deviations.length }
+}
+
+/**
+ * Cached releases behind release pages that failed to load: matched by the album URL or,
+ * for a listed track URL, by the album that contains that track.
+ * @returns {Array<{ bcId: string|null, release: string|null }>}
+ */
+function uncheckedReleases (cachedAlbums, failedUrls) {
+  if (!failedUrls || failedUrls.length === 0) return []
+  const failed = new Set(failedUrls)
+  return cachedAlbums
+    .filter(a => failed.has(a.url) || (a.tracks || []).some(t => t && failed.has(t.url)))
+    .map(a => ({ bcId: bcIdOf(a) || null, release: a.slug || null }))
+}
+
+/** Takes Spotify's spelling for newly added releases (same rule as the full re-scrape). */
+async function normaliseNewTitles (artist, addedAlbums) {
+  try {
+    const { loadArtistConfig } = require('./enricher')
+    const { getAccessToken, fetchArtistAlbums } = require('./spotify')
+    const contentDir = process.env.CONTENT_DIR || './content'
+    const artistConfig = await loadArtistConfig(contentDir)
+    const config = artistConfig[toSlug(artist.name)] || artistConfig[artist.name]
+    const spotifyUrl = config && config.spotifyArtistUrl
+    if (!spotifyUrl || !process.env.SPOTIFY_CLIENT_ID || !process.env.SPOTIFY_CLIENT_SECRET) return
+    const token = await getAccessToken(process.env.SPOTIFY_CLIENT_ID, process.env.SPOTIFY_CLIENT_SECRET)
+    const spotifyAlbums = await fetchArtistAlbums(token, spotifyUrl)
+    const addedUrls = new Set(addedAlbums.map(a => a.url))
+    for (const album of artist.albums) {
+      if (!addedUrls.has(album.url)) continue
+      const match = spotifyAlbums.find(sa => sameKey(sa.title, album.title))
+      if (match && match.title !== album.title) {
+        console.log(`    ✓ Title: "${album.title}" → "${match.title}"`)
+        album.title = match.title
+      }
+    }
+  } catch (err) {
+    console.warn(`  ⚠ Spotify title normalization skipped: ${err.message}`)
+  }
+}
+
 module.exports = {
   refreshArtist,
+  uncheckedReleases,
   levenshteinRatio,
   detectConflicts,
   promptConflictResolution,

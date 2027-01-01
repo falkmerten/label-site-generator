@@ -135,6 +135,7 @@ node generate.js --deploy
 | Update streaming links | `node generate.js --enrich` |
 | Full update + deploy | `node generate.js --scrape --enrich --deploy` |
 | One artist only | `node generate.js --scrape --artist "Name"` |
+| See what Bandcamp changed | `node generate.js --deviations` |
 | Backup workspace to S3 | `node generate.js --sync-up` |
 
 ## Data sources

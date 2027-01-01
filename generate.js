@@ -23,7 +23,8 @@ function printUsage() {
 
 Common workflows:
   node generate.js                                    Generate site from cache
-  node generate.js --scrape --artist "Name"           Re-scrape one artist from Bandcamp
+  node generate.js --scrape --artist "Name"           Refresh one artist from Bandcamp (only adds)
+  node generate.js --deviations                       What Bandcamp changed since the last accepted state
   node generate.js --enrich --artist "Name"           Enrich one artist (Spotify/Last.fm/Discogs/etc.)
   node generate.js --scrape --enrich --artist "Name"  Re-scrape + enrich one artist
   node generate.js --enrich                           Enrich all artists
@@ -35,7 +36,13 @@ Options:
   --content <dir>      Content directory (default: ./content)
   --cache <file>       Cache file path (default: ./cache.json)
   --artist <name>      Filter to a single artist by name or slug
-  --scrape             Re-scrape from Bandcamp (keeps existing enrichment data)
+  --scrape             Refresh from Bandcamp: only ADDS (new releases, empty fields, appended
+                       tracks); every other Bandcamp change goes to content/deviations.json
+  --scrape --full      Full re-scrape: Bandcamp overwrites title, tracks, tags, image and raw
+                       data (enrichment, slug and date kept; asks first, --yes to skip)
+  --deviations         List open deviations (with --artist: one artist)
+  --accept <sel>       Take Bandcamp's value: id, "artist/", "artist/bcId/" or "all"
+  --dismiss <sel>      Keep ours; the entry returns only when Bandcamp changes the value again
   --enrich             Fetch streaming links, labels, physical formats
   --spotify / --discogs  Limit --enrich to one service
   --enrich --force     Re-enrich even already-enriched albums
@@ -70,6 +77,64 @@ Deprecated (still work):
   --refresh            Alias for --scrape (or --force when used with --enrich)
   --artist alone       Same as --scrape --artist (backward compatible)
 `);
+}
+
+/**
+ * --scrape --full lets Bandcamp overwrite titles, tracks, tags, images and raw data again.
+ * Asks first; non-interactive runs need --yes.
+ */
+async function confirmFullScrape(v5) {
+  if (v5 && v5._nonInteractive) return true;
+  if (!process.stdin.isTTY || process.env.CI) {
+    console.error('--scrape --full overwrites Bandcamp fields in the cache. Non-interactive: add --yes.');
+    return false;
+  }
+  const { ask } = require('./src/prompt');
+  const answer = await ask('Full re-scrape: Bandcamp overwrites title, tracks, tags, image and raw data of every scraped release (enrichment, slug and date stay; a backup is made). Continue? (y/N) ');
+  return /^(y|yes)$/i.test(String(answer || '').trim());
+}
+
+/** --deviations / --accept <sel> / --dismiss <sel> [--artist slug] (src/deviations.js, LSG-179). */
+async function handleDeviations(options) {
+  const deviations = require('./src/deviations');
+  const { toSlug } = require('./src/slugs');
+  const artist = options.artistFilter ? toSlug(options.artistFilter) : null;
+  const list = deviations.load(options.contentDir);
+
+  if (options.listDeviations) {
+    const open = deviations.select(list, 'all', { artist });
+    const dismissed = deviations.select(list, 'all', { artist, status: 'dismissed' });
+    if (open.length === 0) console.log('No open deviations.');
+    for (const line of deviations.format(open)) console.log(line);
+    console.log(`\n${open.length} open, ${dismissed.length} dismissed (${deviations.filePath(options.contentDir)})`);
+    console.log('Take over: --accept <id | artist/ | artist/bcId/ | all>   Keep ours: --dismiss <...>');
+    return;
+  }
+
+  const selector = options.acceptDeviations || options.dismissDeviations;
+  const entries = deviations.select(list, selector, { artist });
+  if (entries.length === 0) {
+    console.log(`No open deviation matches "${selector}"${artist ? ` for ${artist}` : ''}.`);
+    return;
+  }
+
+  if (options.dismissDeviations) {
+    deviations.save(options.contentDir, deviations.settle(list, entries, 'dismissed'));
+    console.log(`Dismissed ${entries.length} deviation(s); they come back only if Bandcamp changes the value again.`);
+    return;
+  }
+
+  const backupPath = await backupCache(options.cachePath);
+  if (backupPath) console.log(`Cache backed up to ${backupPath}`);
+  const cache = await readCache(options.cachePath);
+  const { applied, missing } = deviations.accept(cache, entries);
+  await writeCache(options.cachePath, cache);
+  deviations.save(options.contentDir, deviations.settle(list, applied, 'accepted'));
+  for (const e of applied) console.log(`  ✓ ${e.artist} / ${e.title || e.release || '(artist)'}: ${e.field} taken from Bandcamp`);
+  for (const e of missing) console.log(`  ⚠ ${e.id}: release not found in the cache, entry kept`);
+  if (applied.some(e => e.field === 'artwork')) console.log('Artwork changed: node generate.js --download-artwork --upgrade-artwork to refresh the local copy.');
+  if (applied.some(e => e.field === 'title')) console.log('Title changed: the slug stays (public URL).');
+  console.log(`Accepted ${applied.length} deviation(s).`);
 }
 
 function parseArgs(argv) {
@@ -107,6 +172,14 @@ function parseArgs(argv) {
       options.cachePath = args[++i];
     } else if (arg === '--scrape') {
       options.scrape = true;
+    } else if (arg === '--full') {
+      options.full = true;
+    } else if (arg === '--deviations') {
+      options.listDeviations = true;
+    } else if (arg === '--accept') {
+      options.acceptDeviations = args[++i];
+    } else if (arg === '--dismiss') {
+      options.dismissDeviations = args[++i];
     } else if (arg === '--refresh') {
       // Deprecated: --refresh is now --scrape (or --force with --enrich)
       options.refresh = true;
@@ -194,8 +267,25 @@ function parseArgs(argv) {
   // ── Backward compat: --artist alone implies --scrape ─────────────────────
   // (Old behavior: --artist without --enrich triggered refreshArtist)
   if (options.artistFilter && !options.enrich && !options.scrape &&
-      !options.syncYouTube && !options.syncElasticStage && !options.cleanup) {
+      !options.syncYouTube && !options.syncElasticStage && !options.cleanup &&
+      !options.listDeviations && !options.acceptDeviations && !options.dismissDeviations) {
     options.scrape = true
+  }
+
+  // ── Scrape modes (LSG-179) ───────────────────────────────────────────────
+  //   --scrape         refresh: Bandcamp only adds; other changes go to content/deviations.json
+  //   --scrape --full  the old full re-scrape (Bandcamp overwrites its fields), asks first
+  if (options.full && !options.scrape) {
+    console.error('--full only together with --scrape (node generate.js --scrape --full [--artist "Name"])')
+    process.exit(1)
+  }
+  if (options.scrape) options.scrapeMode = options.full ? 'full' : 'refresh'
+
+  for (const flag of ['acceptDeviations', 'dismissDeviations']) {
+    if (flag in options && (!options[flag] || options[flag].startsWith('--'))) {
+      console.error(`Usage: ${flag === 'acceptDeviations' ? '--accept' : '--dismiss'} <id | id-prefix | all> [--artist "slug"]`)
+      process.exit(1)
+    }
   }
 
   // Validate CSV flags have a file path
@@ -430,6 +520,14 @@ async function run() {
     console.log(`  Albums imported:  ${importedAlbums}`)
     return;
   }
+  if (options.listDeviations || options.acceptDeviations || options.dismissDeviations) {
+    await handleDeviations(options);
+    return;
+  }
+  if (options.scrapeMode === 'full' && !(await confirmFullScrape(v5Options))) {
+    console.log('Full re-scrape cancelled.');
+    process.exit(1);
+  }
   if (options.initArtists) {
     console.log('Initialising artists config...');
     await initArtistsConfig(options.cachePath, options.contentDir);
@@ -445,7 +543,7 @@ async function run() {
     const backupPath = await backupCache(options.cachePath);
     if (backupPath) console.log(`Cache backed up to ${backupPath}`);
     console.log(`Re-scraping artist: ${options.artistFilter}`);
-    await refreshArtist(options.cachePath, options.artistFilter);
+    await refreshArtist(options.cachePath, options.artistFilter, { mode: options.scrapeMode, contentDir: options.contentDir });
     return;
   }
   // ── Scrape + Enrich combo: --scrape --enrich [--artist] ─────────────────
@@ -456,7 +554,7 @@ async function run() {
     if (backupPath) console.log(`Cache backed up to ${backupPath}`);
     if (options.artistFilter) {
       console.log(`Re-scraping artist: ${options.artistFilter}`);
-      await refreshArtist(options.cachePath, options.artistFilter);
+      await refreshArtist(options.cachePath, options.artistFilter, { mode: options.scrapeMode, contentDir: options.contentDir });
     } else if (!(loadedConfig && loadedConfig.source && loadedConfig.source.primary === 'archive.org')) {
       // Full Bandcamp re-scrape (keeps existing enrichment). Internet Archive
       // primary mode is scraped by generate() itself and merges with the cache.
@@ -466,7 +564,7 @@ async function run() {
         process.exit(1);
       }
       console.log('Re-scraping all artists from Bandcamp...');
-      await scrapeToCache({ labelUrl, cachePath: options.cachePath, contentDir: options.contentDir, nonInteractive: v5Options._nonInteractive || false });
+      await scrapeToCache({ labelUrl, cachePath: options.cachePath, contentDir: options.contentDir, nonInteractive: v5Options._nonInteractive || false, mode: options.scrapeMode });
       alreadyScraped = true;
     }
     console.log('Enriching cache with streaming links...');

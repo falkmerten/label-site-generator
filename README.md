@@ -113,7 +113,9 @@ Auto-generated on first run. Key sections:
 
 ```bash
 node generate.js                    # Generate from cache (offline, fast, ~2s)
-node generate.js --scrape           # Re-scrape from data source
+node generate.js --scrape           # Refresh from data source (only adds; changes go to the deviation list)
+node generate.js --deviations       # What Bandcamp changed; --accept / --dismiss
+node generate.js --scrape --full    # Full re-scrape (Bandcamp overwrites its fields)
 node generate.js --enrich           # Add streaming links (Spotify + Last.fm + gap-fill)
 node generate.js --scrape --enrich  # Full update
 node generate.js --deploy           # Generate + deploy to S3
@@ -125,7 +127,7 @@ node generate.js --migrate          # Convert v4 config to v5 format
 ### Filters
 
 ```bash
-node generate.js --scrape --artist "Name"   # Re-scrape one artist
+node generate.js --scrape --artist "Name"   # Refresh one artist
 node generate.js --enrich --artist "Name"   # Enrich one artist
 node generate.js --enrich --force           # Re-enrich already-enriched albums
 ```
@@ -180,6 +182,12 @@ Generates the site, syncs `dist/` to S3, and invalidates CloudFront. Requires `A
 | `generate.js` | CLI entry point |
 | `src/generator.js` | Pipeline orchestrator |
 | `src/scraper.js` | Bandcamp scraper (config-aware) |
+| `src/refreshArtist.js` | Single-artist scrape, full re-scrape field preservation |
+| `src/refreshMerge.js` | Refresh: Bandcamp only adds, other changes become deviations |
+| `src/deviations.js` | Deviation list `content/deviations.json` (`--deviations`, `--accept`, `--dismiss`) |
+| `src/mergeTracks.js` | Keeps track ISRCs, credits and Spotify-only tracks on re-scrape |
+| `src/normKey.js` | Comparison key for names and titles |
+| `src/prompt.js` | Interactive CLI prompt |
 | `src/archive.js` | Internet Archive data source |
 | `src/enricher.js` | Enrichment pipeline (Spotify/Last.fm/Discogs) |
 | `src/lastfm.js` | Last.fm API (bios, tags, listener stats, similar artists) |

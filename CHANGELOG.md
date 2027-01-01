@@ -6,6 +6,14 @@
 
 ### Unreleased
 
+**Feature: refresh with deviation list (LSG-179)**
+
+- `--scrape` (whole label or `--artist`) is now a refresh: Bandcamp only adds new releases and artists, fills empty fields and appends tracks it added. Every other Bandcamp change (title, about text, credits, artwork, track list, packages, tags, URL, artist location, bio, photo and band links) goes to `content/deviations.json` instead of overwriting the cache. The comparison uses the last accepted Bandcamp state in `raw`, so corrections in the cache are no deviation
+- New flags: `--deviations` lists open entries, `--accept <sel>` takes Bandcamp's value (entry id, `artist/`, `artist/bcId/` or `all`), `--dismiss <sel>` keeps ours until Bandcamp changes the value again
+- `--scrape --full` keeps the old full re-scrape; it asks first (`--yes` to skip). It now also keeps track ISRCs, credits and lyrics and Spotify-only tracks (`src/mergeTracks.js`)
+- Releases missing from a refresh are kept with `missingSince`; releases whose page failed to load keep their deviation entries. Spotify title normalisation on a single-artist refresh only applies to newly added releases
+- New modules `src/refreshMerge.js`, `src/deviations.js`, `src/mergeTracks.js`, `src/normKey.js`, `src/prompt.js` (ported from Pro); changed `src/refreshArtist.js`, `src/generator.js`, `generate.js`; tests `test/unit/refreshMerge.test.js`, `test/unit/refreshFlow.test.js`; docs README, WORKFLOW, QUICKSTART, wiki
+
 ---
 
 ### v5.2.10 — 2027-01-01

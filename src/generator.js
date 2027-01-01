@@ -25,12 +25,17 @@ const DEFAULTS = {
 };
 
 /**
- * Full Bandcamp scrape into the cache. Enrichment data from the previous cache
- * (streaming links, UPCs, Discogs/Last.fm data, slugs) is carried over, so a
- * re-scrape never wipes the results of --enrich.
+ * Bandcamp scrape of the whole label into the cache.
+ *
+ * mode 'refresh' (default, LSG-179): Bandcamp only adds (new releases and artists, empty
+ * fields, appended tracks); every other Bandcamp change goes to content/deviations.json.
+ * mode 'full' (`--scrape --full`): Bandcamp overwrites its fields; enrichment data from the
+ * previous cache (streaming links, UPCs, Discogs/Last.fm data, slugs, track ISRCs) is carried
+ * over, so a re-scrape never wipes the results of --enrich.
+ * Without a previous cache both modes write the fresh scrape.
  * @returns {Promise<object>} the new cache data
  */
-async function scrapeToCache({ labelUrl, cachePath, contentDir, nonInteractive = false }) {
+async function scrapeToCache({ labelUrl, cachePath, contentDir, nonInteractive = false, mode = 'refresh' }) {
   const { preserveEnrichment } = require('./refreshArtist');
   const apiCredentials = {
     clientId: process.env.BANDCAMP_CLIENT_ID,
@@ -44,9 +49,21 @@ async function scrapeToCache({ labelUrl, cachePath, contentDir, nonInteractive =
     console.error('[generator] Fatal: Bandcamp scrape failed.');
     throw err;
   }
-  if (oldData) {
+  if (oldData && mode === 'full') {
     const kept = preserveEnrichment(oldData, rawData);
-    console.log(`Kept enrichment data for ${kept.artists} artist(s), ${kept.albums} album(s) from previous cache.`);
+    console.log(`Kept enrichment data for ${kept.artists} artist(s), ${kept.albums} album(s) from previous cache (full re-scrape).`);
+  } else if (oldData) {
+    const { refreshCache } = require('./refreshMerge');
+    const deviations = require('./deviations');
+    const { assignSlugs } = require('./slugs');
+    const r = refreshCache(oldData, rawData);
+    rawData = r.cache;
+    rawData.artists = assignSlugs(rawData.artists);
+    for (const a of r.added) console.log(`  + new: ${a.artist} / ${a.title}`);
+    const m = deviations.merge(deviations.load(contentDir), r.deviations, r.artists);
+    deviations.save(contentDir, m.list);
+    const open = m.list.entries.filter(e => e.status === 'open').length;
+    console.log(`Refresh: ${r.added.length} added, ${r.notes.length} filled/updated note(s); deviations ${m.opened} new, ${m.resolved} resolved, ${open} open (node generate.js --deviations).`);
   }
   await writeCache(cachePath, rawData);
   console.log(`Cache written to ${cachePath}`);
@@ -427,7 +444,7 @@ async function generate(options) {
   }
 
   if (rawData === null && !iaPrimaryMode) {
-    rawData = await scrapeToCache({ labelUrl, cachePath, contentDir, nonInteractive: opts._nonInteractive });
+    rawData = await scrapeToCache({ labelUrl, cachePath, contentDir, nonInteractive: opts._nonInteractive, mode: opts.scrapeMode || 'refresh' });
   }
 
   // Step 3b-IA: Internet Archive integration (secondary/archive modes)
