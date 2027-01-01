@@ -79,11 +79,13 @@ node generate.js --dismiss <id>                # keep ours
 
 `--accept` writes the Bandcamp value and moves the stored snapshot forward. `--dismiss` keeps ours until Bandcamp shows a different value again. Entries Bandcamp no longer shows (changed back, or accepted) drop out on the next refresh. Releases whose page failed to load keep their entries. A changed title never changes the page URL: the slug stays.
 
-Releases missing from Bandcamp are never dropped; they are kept with `missingSince`.
+Releases missing from Bandcamp are never dropped; they are kept with `missingSince`, and `--cleanup` lists them (section "Missing from Bandcamp scrape"). Remove a release from `cache.json` by hand once you know it was taken down; a release that comes back loses the marker.
 
 ### Full re-scrape keeps enrichment
 
 `--scrape --full` is the old behaviour: Bandcamp overwrites title, tracks, tags, image and raw data. It asks first (`--yes` skips the question). Everything enrichment added is carried over: streaming links, UPCs, Discogs data, Last.fm data, physical formats, presave URLs, release dates set by enrichment, track ISRCs and credits, Spotify-only tracks, and the established page slugs (so URLs don't change). If Bandcamp now lists physical packages for an album, physical formats are re-derived from Bandcamp.
+
+The full re-scrape never drops anything either: releases and whole artists the scrape did not return stay in the cache, Bandcamp releases stamped `missingSince` (the run prints how many). A release whose page failed to load is kept without the marker. All other cached artist fields the scrape does not deliver (photo, links, events) and the artist slug are kept as well.
 
 ### Cache backups
 

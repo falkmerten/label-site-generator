@@ -6,6 +6,13 @@
 
 ### Unreleased
 
+**Fix: full re-scrape keeps missing releases and artists (LSG-180)**
+
+- `--scrape --full` for the whole label no longer drops releases or artists the scrape did not return (a Bandcamp outage could delete them from the cache). They are kept, Bandcamp releases stamped `missingSince`; the run prints how many. Other cached artist fields the scrape does not deliver and the artist slug are kept too (port of Pro's mergeEnrichment into `preserveEnrichment`, `src/refreshArtist.js`)
+- Single-artist `--scrape --full --artist`: a release whose page failed to load was dropped; it is now kept. Releases no longer on the artist's /music page get `missingSince`
+- `--cleanup` lists releases with `missingSince` (`src/cleanup.js`)
+- Tests `test/unit/preserveEnrichment.test.js`, `test/unit/refreshFlow.test.js`, new `test/unit/cleanupMissing.test.js`; docs WORKFLOW, wiki
+
 ---
 
 ### v5.3.0 — 2027-01-01

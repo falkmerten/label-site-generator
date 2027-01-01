@@ -150,4 +150,41 @@ describe('refresh flow (LSG-179)', () => {
     expect(album.title).toBe('Album Title (Deluxe)')
     expect(album.tracks[0].isrc).toBe('ISRC0')
   })
+
+  test('full mode keeps albums the scrape did not return (LSG-180)', async () => {
+    const bandcamp = require('../../src/bandcamp.js')
+    const { refreshArtist } = require('../../src/refreshArtist')
+    const { contentDir, cachePath } = setup()
+    const failedUrl = 'https://band.bandcamp.com/album/failed-page'
+    const cache = read(cachePath)
+    cache.artists[0].albums.push(
+      { url: 'https://band.bandcamp.com/album/taken-down', title: 'Taken Down', slug: 'taken-down', upc: '456' },
+      { url: failedUrl, title: 'Failed Page', slug: 'failed-page', upc: '789' }
+    )
+    fs.writeFileSync(cachePath, JSON.stringify(cache))
+    mockInfo = mockBcAlbumInfo({ title: 'Album Title (corrected)' })
+    bandcamp.getAlbumUrls.mockImplementationOnce(async () => [mockAlbumUrl, failedUrl])
+    bandcamp.getAlbumInfo.mockImplementationOnce(async () => mockInfo).mockImplementationOnce(async () => null)
+
+    await refreshArtist(cachePath, 'Artist Name', { mode: 'full', contentDir })
+    const albums = read(cachePath).artists[0].albums
+    expect(albums.map(a => a.slug).sort()).toEqual(['album-title', 'failed-page', 'taken-down'])
+    expect(albums.find(a => a.slug === 'taken-down').missingSince).toMatch(/^\d{4}-\d{2}-\d{2}$/)
+    expect(albums.find(a => a.slug === 'failed-page').missingSince).toBeUndefined()
+    expect(albums.find(a => a.slug === 'album-title').missingSince).toBeUndefined()
+  })
+
+  test('whole label, full mode keeps a dropped album and a dropped artist (LSG-180)', async () => {
+    const { scrapeToCache } = require('../../src/generator')
+    const { cachePath, contentDir } = setup()
+    const cache = read(cachePath)
+    cache.artists[0].albums.push({ url: 'https://band.bandcamp.com/album/taken-down', title: 'Taken Down', slug: 'taken-down' })
+    cache.artists.push({ name: 'Other Artist', url: 'https://other.bandcamp.com', slug: 'other-artist', albums: [{ url: 'https://other.bandcamp.com/album/x', title: 'X', slug: 'x' }] })
+    fs.writeFileSync(cachePath, JSON.stringify(cache))
+    await scrapeToCache({ labelUrl: 'https://label.bandcamp.com/', cachePath, contentDir, nonInteractive: true, mode: 'full' })
+    const out = read(cachePath)
+    expect(out.artists.map(a => a.slug)).toEqual(['artist-name', 'other-artist'])
+    expect(out.artists[0].albums.find(a => a.slug === 'taken-down').missingSince).toBeTruthy()
+    expect(out.artists[1].albums[0].missingSince).toBeTruthy()
+  })
 })

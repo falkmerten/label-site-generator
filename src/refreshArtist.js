@@ -99,37 +99,83 @@ function findExistingAlbum (oldAlbums, album) {
 }
 
 /**
+ * Keeps a cached album the fresh scrape did not return. An album with a
+ * Bandcamp URL is stamped `missingSince` on its first absence, so `--cleanup`
+ * can list it as a removal candidate; entries without a URL (upcoming,
+ * Spotify-only) are kept as they are. A later scrape that finds the album
+ * again builds a fresh entry without the marker.
+ * @param {object} cached - album from the old cache
+ * @param {string} today - YYYY-MM-DD
+ * @param {boolean} [failed] - its page was listed but failed to load (outage, no marker)
+ * @returns {object} retained copy
+ */
+function retainMissingAlbum (cached, today, failed = false) {
+  const retained = { ...cached }
+  if (failed) delete retained.missingSince
+  else if (retained.url && !retained.missingSince) retained.missingSince = today
+  return retained
+}
+
+/**
  * Carries enrichment data from the old cache over to a full re-scrape, so
- * `--scrape` refreshes Bandcamp data without wiping streaming links, UPCs,
- * Discogs/Last.fm data or established slugs.
- * Artists match by Bandcamp URL, then by slug; albums by URL, slug, then title.
+ * `--scrape --full` refreshes Bandcamp data without wiping streaming links, UPCs,
+ * Discogs/Last.fm data or established slugs (ported from Pro's mergeEnrichment, LSG-180).
+ * Artists match by Bandcamp URL, then by name; albums by findExistingAlbum.
+ * Cached albums and artists the scrape did not return are kept (a transient Bandcamp
+ * outage must not drop releases); albums are stamped `missingSince` (see retainMissingAlbum).
  * @param {object|null} oldData - previous cache contents
  * @param {object} newData - freshly scraped data (mutated)
- * @returns {{ artists: number, albums: number }} how many entries were carried over
+ * @param {{ today?: string }} [opts]
+ * @returns {{ artists: number, albums: number, retainedAlbums: number, retainedArtists: number }}
  */
-function preserveEnrichment (oldData, newData) {
-  const stats = { artists: 0, albums: 0 }
+function preserveEnrichment (oldData, newData, opts = {}) {
+  const stats = { artists: 0, albums: 0, retainedAlbums: 0, retainedArtists: 0 }
   if (!oldData || !Array.isArray(oldData.artists) || !newData || !Array.isArray(newData.artists)) return stats
+  const today = opts.today || new Date().toISOString().slice(0, 10)
+  const matchedArtists = new Set()
 
   for (const artist of newData.artists) {
-    const old = oldData.artists.find(a => a.url && a.url === artist.url) ||
-      oldData.artists.find(a => toSlug(a.name || '') === toSlug(artist.name || ''))
+    const old = oldData.artists.find(a => a.url && a.url === artist.url && !matchedArtists.has(a)) ||
+      oldData.artists.find(a => !matchedArtists.has(a) &&
+        (sameKey(a.name, artist.name) || toSlug(a.name || '') === toSlug(artist.name || '')))
     if (!old) continue
+    matchedArtists.add(old)
     stats.artists++
 
-    for (const field of ARTIST_ENRICHMENT_FIELDS) {
-      if (old[field] !== undefined && old[field] !== null && (artist[field] === undefined || artist[field] === null)) {
-        artist[field] = old[field]
+    // Never replace a good cached name with an empty scrape result
+    if (!(artist.name && String(artist.name).trim()) && old.name) artist.name = old.name
+    // Every cached artist field the scrape does not deliver (enrichment, photo, …) is kept
+    for (const [field, value] of Object.entries(old)) {
+      if (field === 'albums') continue
+      if (value !== undefined && value !== null && (artist[field] === undefined || artist[field] === null)) {
+        artist[field] = value
       }
     }
+    // The established artist slug is a public URL and stays frozen
+    if (old.slug) artist.slug = old.slug
 
     const oldAlbums = old.albums || []
+    const matched = new Set()
     for (const album of artist.albums || []) {
-      const existing = findExistingAlbum(oldAlbums, album)
+      const existing = findExistingAlbum(oldAlbums.filter(a => !matched.has(a)), album)
       if (!existing) continue
+      matched.add(existing)
       preserveAlbumEnrichment(existing, album)
       stats.albums++
     }
+    for (const cached of oldAlbums) {
+      if (matched.has(cached)) continue
+      artist.albums = artist.albums || []
+      artist.albums.push(retainMissingAlbum(cached, today))
+      stats.retainedAlbums++
+    }
+  }
+
+  // Artists entirely absent from the scrape are kept, their Bandcamp albums stamped
+  for (const old of oldData.artists) {
+    if (matchedArtists.has(old)) continue
+    newData.artists.push({ ...old, albums: (old.albums || []).map(a => retainMissingAlbum(a, today)) })
+    stats.retainedArtists++
   }
   return stats
 }
@@ -361,16 +407,18 @@ async function refreshArtist (cachePath, artistFilter, opts = {}) {
   }
 
   // Build final album list, preserving enrichment fields
-  const scrapedUrlSet = new Set(albumUrls)
+  const failedUrlSet = new Set(failedUrls)
+  const matched = new Set()
   const albums = []
 
   for (const scraped of scrapedAlbums) {
     // Match by Bandcamp id, URL, UPC, slug/title, then title of an upcoming entry
-    const existing = findExistingAlbum(artist.albums, scraped)
+    const existing = findExistingAlbum((artist.albums || []).filter(a => !matched.has(a)), scraped)
     const album = { ...scraped }
 
     // Preserve all enrichment fields from existing cached album
     if (existing) {
+      matched.add(existing)
       preserveAlbumEnrichment(existing, album)
 
       // If resolution is 'keep-cached', keep cached scraped fields too
@@ -399,16 +447,20 @@ async function refreshArtist (cachePath, artistFilter, opts = {}) {
     albums.push(album)
   }
 
-  // Retain cached albums not found during re-scrape
+  // Retain cached albums not found during re-scrape (never dropped, LSG-180)
+  const today = new Date().toISOString().slice(0, 10)
   for (const cached of (artist.albums || [])) {
-    // Skip if already merged (matched by URL, slug, or title)
-    if (albums.some(a => a.slug === cached.slug)) continue
-
-    if (cached.url && !scrapedUrlSet.has(cached.url)) {
-      console.warn(`  ⚠ Album not found during re-scrape, retaining cached: "${cached.title}" (${cached.url})`)
-      albums.push(cached)
-    } else if (!cached.url) {
-      // Spotify-only or upcoming albums (no Bandcamp URL) — retain if not matched
+    if (matched.has(cached)) continue
+    if (cached.url && failedUrlSet.has(cached.url)) {
+      // listed on /music but the page failed to load: transient, keep as it is
+      console.warn(`  ⚠ Album page failed, retaining cached: "${cached.title}" (${cached.url})`)
+      albums.push(retainMissingAlbum(cached, today, true))
+    } else if (cached.url) {
+      const retained = retainMissingAlbum(cached, today)
+      console.warn(`  ⚠ Album not found during re-scrape, retaining cached (missing since ${retained.missingSince}, see --cleanup): "${cached.title}" (${cached.url})`)
+      albums.push(retained)
+    } else {
+      // Spotify-only or upcoming albums (no Bandcamp URL)
       console.log(`  ↩ Retaining non-Bandcamp album: "${cached.title}"${cached.upcoming ? ' (upcoming)' : ' (Spotify-only)'}`)
       albums.push(cached)
     }
@@ -581,5 +633,6 @@ module.exports = {
   ARTIST_ENRICHMENT_FIELDS,
   preserveAlbumEnrichment,
   preserveEnrichment,
+  retainMissingAlbum,
   findExistingAlbum
 }

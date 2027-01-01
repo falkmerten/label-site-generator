@@ -113,7 +113,7 @@ async function reportOrphanedContent (cachePath, contentDir) {
 
 /**
  * Performs data quality audit on the cache.
- * Returns a structured report with 6 categories of issues.
+ * Returns a structured report with 7 categories of issues.
  *
  * @param {string} cachePath
  * @returns {Promise<object|null>} audit report or null if no cache
@@ -131,7 +131,8 @@ async function auditCache (cachePath) {
     missingStreamingLinks: [],
     missingUpcs: [],
     labelInconsistencies: [],
-    duplicateAlbums: []
+    duplicateAlbums: [],
+    missingFromScrape: []
   }
 
   // Track all label names for inconsistency detection
@@ -155,6 +156,11 @@ async function auditCache (cachePath) {
       // 3. Albums without streamingLinks
       if (!album.streamingLinks || Object.keys(album.streamingLinks).length === 0) {
         report.missingStreamingLinks.push({ artist: artistName, album: album.title })
+      }
+
+      // 4b. Albums a scrape no longer returned (kept with missingSince, LSG-180)
+      if (album.missingSince) {
+        report.missingFromScrape.push({ artist: artistName, album: album.title, url: album.url, missingSince: album.missingSince })
       }
 
       // 4. Albums without upc
@@ -291,10 +297,21 @@ function printAuditReport (report) {
     }
   }
 
+  // 7. Albums missing from the last scrape
+  console.log(`\n── Missing from Bandcamp scrape (${report.missingFromScrape.length}) ──`)
+  if (report.missingFromScrape.length === 0) {
+    console.log('  ✓ None')
+  } else {
+    for (const item of report.missingFromScrape) {
+      console.log(`  ⚠ ${item.artist} — "${item.album}" missing since ${item.missingSince} (${item.url}); remove it from cache.json if it was taken down`)
+    }
+  }
+
   console.log('\n══════════════════════════════════════════════')
   const totalIssues = report.emptyTracklists.length + report.missingLabels.length +
     report.missingStreamingLinks.length + report.missingUpcs.length +
-    report.labelInconsistencies.length + report.duplicateAlbums.length
+    report.labelInconsistencies.length + report.duplicateAlbums.length +
+    report.missingFromScrape.length
   console.log(`  Total issues: ${totalIssues}`)
   console.log('══════════════════════════════════════════════\n')
 }

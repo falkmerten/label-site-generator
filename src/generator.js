@@ -52,6 +52,9 @@ async function scrapeToCache({ labelUrl, cachePath, contentDir, nonInteractive =
   if (oldData && mode === 'full') {
     const kept = preserveEnrichment(oldData, rawData);
     console.log(`Kept enrichment data for ${kept.artists} artist(s), ${kept.albums} album(s) from previous cache (full re-scrape).`);
+    if (kept.retainedAlbums || kept.retainedArtists) {
+      console.warn(`[warn] Kept ${kept.retainedAlbums} album(s) and ${kept.retainedArtists} artist(s) the scrape did not return (marked missingSince, review with --cleanup).`);
+    }
   } else if (oldData) {
     const { refreshCache } = require('./refreshMerge');
     const deviations = require('./deviations');
