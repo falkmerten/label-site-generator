@@ -6,6 +6,10 @@
 
 ### Unreleased
 
+---
+
+### v5.3.0 — 2027-01-01
+
 **Feature: refresh with deviation list (LSG-179)**
 
 - `--scrape` (whole label or `--artist`) is now a refresh: Bandcamp only adds new releases and artists, fills empty fields and appends tracks it added. Every other Bandcamp change (title, about text, credits, artwork, track list, packages, tags, URL, artist location, bio, photo and band links) goes to `content/deviations.json` instead of overwriting the cache. The comparison uses the last accepted Bandcamp state in `raw`, so corrections in the cache are no deviation
