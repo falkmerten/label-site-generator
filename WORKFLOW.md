@@ -1,4 +1,4 @@
-# Workflow (v5.2)
+# Workflow (v6.0)
 
 > Items marked "Planned" below are not scheduled yet.
 
@@ -53,6 +53,7 @@ Triggered when there is no `cache.json` and no `content/config.json`.
 | `node generate.js --enrich --force` | Re-enrich albums that were already enriched |
 | `node generate.js --scrape --enrich` | Scrape, **then** enrich, then render |
 | `node generate.js --enrich --deploy` | Enrich, render, SEO check, upload to S3 + CloudFront invalidation |
+| `node generate.js --sync-live-history` | Store past Bandsintown shows (concert archive) in the cache |
 | `node generate.js --rollback` | Restore the most recent cache backup |
 
 Full list: `node generate.js --help`.
@@ -124,6 +125,14 @@ If a sync backend is configured (`sync` section in `config.json`, or `SYNC_BUCKE
 | Config-driven scraping | ✅ Done | Artists with bandcampUrl in config are scraped |
 | Re-scrape keeps enrichment | ✅ Done | Full and single-artist scrape, with cache backup |
 | Refresh with deviation list | ✅ Done | `--scrape` only adds; changes go to `content/deviations.json` (LSG-179) |
+| Release overrides | ✅ Done | `releaseOverrides` in config.json: title, slug, type, formats, labels (LSG-181) |
+| Release ownership | ✅ Done | A release belongs to its main artist only (LSG-182) |
+| Smartlink pages as link source | ✅ Done | `content/smartlinks.json` (LSG-183) |
+| Bandcamp social links, external links in a new tab | ✅ Done | LSG-184 |
+| Live history (concert archive) | ✅ Done | `--sync-live-history` + `content/{artist}/live-history.json` (LSG-185) |
+| `llms.txt` | ✅ Done | Label mode with a site URL (LSG-186) |
+| Apple Music API | ✅ Done | Opt-in with a MusicKit key; not tested against the live API (LSG-176) |
+| SoundCloud / setlist.fm as sources | ❌ Not planned | API terms do not allow stored data on a label site (LSG-177, LSG-178) |
 | UPC from Bandcamp scrape | ✅ Done | raw.current.upc extracted |
 | UPC from CSV | ✅ Done | Matched by Bandcamp album ID (RFC 4180 CSV parsing) |
 | Unicode-normalized deduplication | ✅ Done | accented/upper-case names handled |
@@ -338,10 +347,13 @@ Per artist:
 2. Fetch album links from Spotify (1-2 pagination calls, limit=10)
 3. Title-match: BC album ↔ Spotify album (local, Unicode-normalized)
 4. Assign Spotify link to BC album
-5. Further link sources: YouTube Music, iTunes, Deezer, Tidal (Tidal needs credentials), MusicFetch (optional)
+5. Further link sources: YouTube Music, Apple Music (API with a MusicKit key, else iTunes Search), Deezer, Tidal (needs credentials), MusicFetch (optional)
 6. Discogs (only if "discogs" in stores): physical formats, sell links
 7. Last.fm: artist bio, listener stats, genre tags, similar artists
 8. Save Spotify URL to config.json (write-back)
+
+After all artists:
+9. Smartlink pages (only if content/smartlinks.json exists)
 ```
 
 Already-enriched albums are skipped unless `--force` is given. `--tidal-only` re-checks Tidal links only.
@@ -379,7 +391,7 @@ Based on the workflow evaluation document, here's how each critical point is add
 
 ---
 
-## .env Reference (v5)
+## .env Reference
 
 ```env
 # Required
@@ -402,6 +414,12 @@ DISCOGS_TOKEN=
 # Optional: Tidal (streaming link)
 TIDAL_CLIENT_ID=
 TIDAL_CLIENT_SECRET=
+
+# Optional: Apple Music API (MusicKit key; without it the keyless iTunes Search is used)
+APPLE_MUSIC_TEAM_ID=
+APPLE_MUSIC_KEY_ID=
+APPLE_MUSIC_PRIVATE_KEY_FILE=
+APPLE_MUSIC_STOREFRONT=   # e.g. us; also applied to links from smartlink pages
 
 # Optional: YouTube (channel data, video embeds; --sync-youtube, --resolve-youtube)
 YOUTUBE_API_KEY=

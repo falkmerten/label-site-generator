@@ -6,6 +6,13 @@
 
 ### Unreleased
 
+**Docs: everything on the state of v6.0.0 (LSG-190)**
+
+- README, QUICKSTART, WORKFLOW, API-SETUP, SECURITY, `.env.example` and the package description describe v6.0.0: refresh with deviation list, release overrides, smartlinks, Apple Music API, live history, `llms.txt`. SoundCloud and setlist.fm are no longer announced (their API terms do not allow it)
+- Fix: README and API-SETUP named `STORAGE_S3_BUCKET` for the workspace sync; the generator reads `SYNC_BUCKET` / `SYNC_DIR`. Bandsintown events are fetched on every build, not by `--enrich`, and `bandsintown.json` needs `app_id`
+- Test fix: the `multiLabelSupport` property test failed now and then because generated label names could differ only in spaces; names are now unique the way the code compares them
+- The commits of 31 December 2026 and 1 January 2027 were combined into the v6.0.0 release commit; the tags v5.2.9 to v5.4.0 keep the original commits. Existing clones: `git fetch && git reset --hard origin/master` (without own commits)
+
 ---
 
 ### v6.0.0 — 2027-01-01

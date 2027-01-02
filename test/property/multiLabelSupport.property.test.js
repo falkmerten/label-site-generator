@@ -96,16 +96,19 @@ describe('Property 2: Distinct label URLs for distinct label IDs', () => {
   // Generator: produce an array of labels where all IDs are unique positive
   // integers (min 1, since 0 is falsy and treated as "no ID") and all names
   // are unique non-empty strings (so nothing gets deduplicated or filtered out).
+  // buildLabelData compares names trimmed and without a Discogs "(2)" suffix, so the
+  // names have to be unique in that form ("#" and " #" are the same label name).
+  const cleanName = s => s.replace(/\s*\(\d+\)\s*$/, '').trim()
   const distinctLabelsArb = fc
     .uniqueArray(fc.integer({ min: 1, max: 999999 }), { minLength: 2, maxLength: 10 })
     .chain((ids) =>
       fc
         .uniqueArray(
           fc.string({ minLength: 1, maxLength: 30 })
-            .filter(s => s.trim().length > 0)
+            .filter(s => cleanName(s).length > 0)
             .filter(s => !s.includes('/'))
             .filter(s => !s.trim().startsWith('Not On Label')),
-          { minLength: ids.length, maxLength: ids.length }
+          { minLength: ids.length, maxLength: ids.length, selector: cleanName }
         )
         .map((names) =>
           ids.map((id, i) => ({ name: names[i], id }))

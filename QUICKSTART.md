@@ -24,7 +24,7 @@ That's it. No `.env` file required. The interactive setup asks you to choose a d
 
 1. **Bandcamp** — paste your Bandcamp URL (label or artist page)
 2. **Internet Archive** — enter a collection identifier (for netlabels / CC-licensed catalogs)
-3. **Spotify** — provide Spotify artist URLs (planned, not yet fully implemented)
+3. **Spotify** — listed, but not implemented yet
 
 The generator then:
 - Scrapes your catalog from the chosen source
@@ -74,7 +74,7 @@ Get credentials from [developer.spotify.com/dashboard](https://developer.spotify
 node generate.js --enrich
 ```
 
-Adds Spotify, Apple Music, Deezer, YouTube Music, and Amazon Music links.
+Adds Spotify, Apple Music, Deezer and YouTube Music links. Tidal needs its own credentials; Amazon Music and SoundCloud links come from MusicFetch, smartlink pages or by hand (see [API-SETUP.md](API-SETUP.md)).
 
 ### Last.fm (artist metadata — free, recommended)
 
@@ -96,9 +96,17 @@ Get a token at [discogs.com/settings/developers](https://www.discogs.com/setting
 
 Adds vinyl/CD/cassette format display and Discogs sell links. Only runs if `"discogs"` is in your stores config.
 
+### Smartlinks (your own smartlink pages)
+
+List your Feature.fm, LabelCaster, Linkfire or Makewaves pages in `content/smartlinks.json`; `--enrich` reads the streaming links from them:
+
+```json
+{ "artist-slug": { "release-slug": "https://ffm.to/your-link" } }
+```
+
 ### Bandsintown (live events — automatic)
 
-No API key needed. Tour dates are fetched automatically during `--enrich` for artists with a `bandsintown.json` config.
+No API key needed. Tour dates are fetched on every build for artists with `links.bandsintown` in `config.json` or a `bandsintown.json`. `node generate.js --sync-live-history` stores past shows for the Live History section.
 
 ## 5. Add content
 
@@ -136,7 +144,8 @@ node generate.js --deploy
 | Full update + deploy | `node generate.js --scrape --enrich --deploy` |
 | One artist only | `node generate.js --scrape --artist "Name"` |
 | See what Bandcamp changed | `node generate.js --deviations` |
-| Backup workspace to S3 | `node generate.js --sync-up` |
+| Update the concert archive | `node generate.js --sync-live-history` |
+| Backup workspace | `node generate.js --sync-up` (needs `SYNC_BUCKET` or `SYNC_DIR`) |
 
 ## Data sources
 
@@ -144,14 +153,14 @@ node generate.js --deploy
 |--------|----------|-------|
 | **Bandcamp** | Labels and bands with a Bandcamp page | Paste URL during first run |
 | **Internet Archive** | Netlabels, CC-licensed catalogs | Enter collection ID during first run |
-| **Spotify** | Labels without Bandcamp (planned) | Not yet fully implemented |
+| **Spotify** | Labels without Bandcamp | Not implemented yet |
 
 ## Metadata quality levels
 
 | Level | What you need | What you get |
 |---|---|---|
 | Basic | Just run `node generate.js` | Website with Bandcamp links, artwork, bios |
-| + Spotify | Add `SPOTIFY_CLIENT_ID/SECRET` | + streaming links across all platforms |
+| + Spotify | Add `SPOTIFY_CLIENT_ID/SECRET` | + Spotify, Apple Music, Deezer and YouTube Music links |
 | + Last.fm | Add `LASTFM_API_KEY` | + artist bios, listener stats, genre tags, similar artists |
 | + Discogs | Add `DISCOGS_TOKEN` | + physical formats, sell links |
 | Recommended | Spotify + Last.fm + Discogs | Full enrichment at zero cost |

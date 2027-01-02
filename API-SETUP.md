@@ -8,9 +8,9 @@ The generator supports multiple primary data sources (set in `config.json` → `
 
 - **Bandcamp** (default) — Scrapes your Bandcamp page for artist/album data
 - **Archive.org** — Fetches CC-licensed releases from Internet Archive collections (no API credentials needed)
-- **Spotify** (planned) — Uses Spotify artist/album data as primary source
+- **Spotify** — listed in the onboarding, but not implemented yet
 
-Internet Archive requires no API key, no authentication, and no rate limit configuration. Just set `source.primary: "archive.org"` and provide a collection identifier in `source.url`.
+Internet Archive requires no API key, no authentication, and no rate limit configuration. Just set `source.primary: "archive.org"` and provide a collection identifier in `source.collection`.
 
 ## Enrichment Priority
 
@@ -85,19 +85,45 @@ TIDAL_CLIENT_ID=your_client_id
 TIDAL_CLIENT_SECRET=your_client_secret
 ```
 
+## Apple Music API (exact links — optional)
+
+Without a key, Apple Music links come from the keyless iTunes Search API. With a MusicKit key (Apple Developer Program, paid) the enrich run asks the Apple Music API by UPC first.
+
+```env
+APPLE_MUSIC_TEAM_ID=your_team_id
+APPLE_MUSIC_KEY_ID=your_key_id
+APPLE_MUSIC_PRIVATE_KEY_FILE=/path/to/AuthKey_XXXXXXXXXX.p8
+APPLE_MUSIC_STOREFRONT=us
+```
+
+Only album and artist URLs are stored.
+
+## Smartlinks (your own smartlink pages)
+
+No credentials. List your Feature.fm, LabelCaster, Linkfire or Makewaves pages in `content/smartlinks.json`; `--enrich` fills the streaming links from them and removes tracking parameters:
+
+```json
+{ "artist-slug": { "release-slug": "https://ffm.to/your-link" } }
+```
+
 ## Bandsintown (live events — automatic)
 
-Fetches artist events and tour dates from Bandsintown. No API key required — the generator queries the public Bandsintown API automatically during `--enrich` for artists that have a `bandsintown.json` config file.
+Fetches artist events and tour dates from Bandsintown. No API key required — the generator queries the public Bandsintown API on every build for artists with `links.bandsintown` (`appId`, `artistId`) in `config.json` or a `bandsintown.json` file.
 
 Create `content/{artist-slug}/bandsintown.json`:
 
 ```json
 {
+  "app_id": "your-site-name",
   "artist_name": "Artist Name"
 }
 ```
 
+Both fields are required.
+
 Events are merged with local `tourdates.json` entries (deduplicated by date + city). Fan engagement CTAs (Follow, RSVP, Notify Me) are shown on artist pages when events are available.
+
+`node generate.js --sync-live-history [--artist "Name"]` stores past shows for the Live History section. Shows Bandsintown does not have go into `content/{artist-slug}/live-history.json` (format: [wiki, API Setup](https://github.com/falkmerten/label-site-generator/wiki/API-Setup)).
 
 ## YouTube (video embeds)
 
@@ -119,6 +145,8 @@ During `--enrich`, the generator queries these services to fill streaming links 
 - **Apple Music / iTunes** — UPC lookup via iTunes Search API (free, no auth)
 - **Deezer** — UPC lookup via Deezer public API (free, no auth)
 - **MusicFetch** — Amazon Music, SoundCloud and other platform links (optional, needs `MUSICFETCH_RAPIDAPI_KEY`)
+
+SoundCloud and setlist.fm are not queried: their API terms do not allow storing the data on a label site.
 
 These run automatically after Spotify enrichment. If a link is already present, the gap-fill skips it.
 
@@ -167,10 +195,12 @@ Requires AWS CLI configured with appropriate credentials (`aws configure`).
 
 ## Workspace Sync (S3)
 
-Sync your workspace data (cache, content, config) to S3 for backup or multi-machine workflows.
+Sync your workspace data (cache, content, config) to S3 or a local folder for backup or multi-machine workflows.
 
 ```env
-STORAGE_S3_BUCKET=your-storage-bucket
+SYNC_BUCKET=your-storage-bucket   # S3 backend
+# or
+SYNC_DIR=D:/lsg-sync              # local/network folder
 ```
 
 ```bash
@@ -178,7 +208,7 @@ node generate.js --sync-up      # Upload workspace to S3
 node generate.js --sync-down    # Download workspace from S3
 ```
 
-Uses a separate bucket from deployment (`AWS_S3_BUCKET` is for the website, `STORAGE_S3_BUCKET` is for data sync). AWS CLI must be configured with appropriate credentials.
+Uses a separate bucket from deployment (`AWS_S3_BUCKET` is for the website, `SYNC_BUCKET` is for data sync). AWS CLI must be configured with appropriate credentials.
 
 ## Rate Limiting
 
@@ -196,7 +226,7 @@ No configuration needed. If a rate limit is hit, the generator waits and retries
 | Tier | APIs | What you get |
 |------|------|-------------|
 | None | — | Complete website with Bandcamp links only |
-| Basic | Spotify | + Spotify, Apple Music, Deezer links (via gap-fill) |
+| Basic | Spotify | + Spotify, Apple Music, Deezer, YouTube Music links (via gap-fill) |
 | Recommended | Spotify + Last.fm + Discogs + Tidal | + All streaming links, bios, tags, listener stats, physical formats, live events |
 
-YouTube Music search runs automatically at all tiers — no API key needed. Bandsintown events are fetched automatically when configured.
+YouTube Music search runs automatically at all tiers — no API key needed. Bandsintown events are fetched on every build when configured.
