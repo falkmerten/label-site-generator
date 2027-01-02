@@ -588,19 +588,19 @@ img { max-width: 100%; display: block; }
       <div class="step-card">
         <div class="step-number">1</div>
         <h3>Configure</h3>
-        <p>Add your Bandcamp URL and API keys to a simple <code>.env</code> file. Set your label name, site URL and optional integrations.</p>
+        <p>Run <code>node generate.js</code> and answer a few questions: your Bandcamp URL or Internet Archive collection, and a theme. API keys are optional.</p>
       </div>
 
       <div class="step-card">
         <div class="step-number">2</div>
         <h3>Scrape</h3>
-        <p>Run one command. The generator scrapes your entire Bandcamp catalogue: artists, albums, tracks, artwork, tags and metadata.</p>
+        <p>The generator reads your whole catalogue: artists, albums, tracks, artwork, tags and metadata. Later runs only add what is new.</p>
       </div>
 
       <div class="step-card">
         <div class="step-number">3</div>
         <h3>Enrich</h3>
-        <p>Streaming links are resolved automatically from 8+ APIs: Spotify, Apple Music, Deezer, Tidal, Discogs, Last.fm and more.</p>
+        <p>Streaming links, bios and physical formats come from Spotify, Apple Music, Deezer, Tidal, YouTube Music, Last.fm, Discogs and your own smartlink pages.</p>
       </div>
 
       <div class="step-card">
@@ -625,14 +625,26 @@ img { max-width: 100%; display: block; }
 
       <div class="glass-card">
         <div class="glass-card-icon"><i class="fa-brands fa-bandcamp"></i></div>
-        <h3>Bandcamp Scraping &amp; Caching</h3>
-        <p>Full catalogue import with intelligent caching. Only fetches what changed since the last run.</p>
+        <h3>Bandcamp Import</h3>
+        <p>Full catalogue import with a local cache. Internet Archive collections work as a source too, alone or next to Bandcamp.</p>
+      </div>
+
+      <div class="glass-card">
+        <div class="glass-card-icon"><i class="fa-solid fa-code-compare"></i></div>
+        <h3>Safe Refresh</h3>
+        <p>A refresh only adds new releases and fills gaps. Everything else Bandcamp changed waits in a list for you to accept or dismiss.</p>
+      </div>
+
+      <div class="glass-card">
+        <div class="glass-card-icon"><i class="fa-solid fa-pen-to-square"></i></div>
+        <h3>Release Overrides</h3>
+        <p>Correct title, URL, type, formats or labels of any release. Changed URLs redirect from the old address.</p>
       </div>
 
       <div class="glass-card">
         <div class="glass-card-icon"><i class="fa-solid fa-link"></i></div>
         <h3>Streaming Link Enrichment</h3>
-        <p>Automatic matching across Spotify, Apple Music, Deezer, Tidal, YouTube and more via 8+ APIs.</p>
+        <p>Automatic matching across Spotify, Apple Music, Deezer, Tidal and YouTube Music, plus links from your Feature.fm, LabelCaster, Linkfire or Makewaves pages.</p>
       </div>
 
       <div class="glass-card">
@@ -656,7 +668,13 @@ img { max-width: 100%; display: block; }
       <div class="glass-card">
         <div class="glass-card-icon"><i class="fa-solid fa-music"></i></div>
         <h3>Bandsintown Fan Engagement</h3>
-        <p>Track and RSVP buttons for fans. Automatic event sync keeps your site always current.</p>
+        <p>Follow, RSVP and notify buttons for fans. Events are fetched on every build.</p>
+      </div>
+
+      <div class="glass-card">
+        <div class="glass-card-icon"><i class="fa-solid fa-clock-rotate-left"></i></div>
+        <h3>Live History</h3>
+        <p>A concert archive per artist, from past Bandsintown shows plus your own list, grouped by year.</p>
       </div>
 
       <div class="glass-card">
@@ -686,7 +704,7 @@ img { max-width: 100%; display: block; }
       <div class="glass-card">
         <div class="glass-card-icon"><i class="fa-solid fa-magnifying-glass"></i></div>
         <h3>SEO &amp; Structured Data</h3>
-        <p>JSON-LD, Open Graph, Twitter Cards, sitemaps and canonical URLs generated for every page.</p>
+        <p>JSON-LD, Open Graph, Twitter Cards and canonical URLs on every page, plus sitemap, RSS feed and <code>llms.txt</code>.</p>
       </div>
 
       <div class="glass-card">
@@ -748,8 +766,8 @@ img { max-width: 100%; display: block; }
 <section class="features" style="padding-top: 6rem;">
   <div class="max-w" style="text-align: center;">
     <p class="section-label">v6.0.0 &middot; Active development</p>
-    <h2 class="section-title">Stable today, growing again.</h2>
-    <p class="section-subtitle" style="margin-left: auto; margin-right: auto;">Label Site Generator is developed further as a full command-line tool, with more data sources (Apple Music, SoundCloud, Setlist.fm) planned. Latest fixes: builds no longer stop with a siteConfig error, releases linked as downloads are no longer imported twice, clear Node.js requirement (20.19+ or 22.12+), plus an updated HTML sanitiser and stable page URLs. Free for commercial use under the GPL, generated sites may be published under any terms.</p>
+    <h2 class="section-title">A full command-line tool.</h2>
+    <p class="section-subtitle" style="margin-left: auto; margin-right: auto;">Version 6 takes over the label features of our commercial line: safe refresh with a deviation list, release overrides, smartlinks, Apple Music API, live history and <code>llms.txt</code>. Text from Bandcamp and other services is escaped on every page. Needs Node.js 20.19+ or 22.12+. Free for commercial use under the GPL; generated sites may be published under any terms.</p>
     <div class="btn-group" style="justify-content: center; margin-top: 2rem;">
       <a href="https://github.com/falkmerten/label-site-generator/releases" class="btn-pill btn-outline" target="_blank" rel="noopener">
         <i class="fa-solid fa-list-check"></i> Release notes
@@ -770,16 +788,18 @@ img { max-width: 100%; display: block; }
     <h2 class="section-title" style="margin-left: auto; margin-right: auto;">Connects to the platforms you use.</h2>
     <div class="integrations-list">
       <span class="integration-item"><i class="fa-brands fa-bandcamp"></i> Bandcamp</span>
+      <span class="integration-item"><i class="fa-solid fa-building-columns"></i> Internet Archive</span>
       <span class="integration-item"><i class="fa-brands fa-spotify"></i> Spotify</span>
       <span class="integration-item"><i class="fa-brands fa-itunes-note"></i> Apple Music</span>
       <span class="integration-item"><i class="fa-brands fa-deezer"></i> Deezer</span>
       <span class="integration-item"><i class="fa-solid fa-water"></i> Tidal</span>
-      <span class="integration-item"><i class="fa-brands fa-youtube"></i> YouTube</span>
+      <span class="integration-item"><i class="fa-brands fa-youtube"></i> YouTube Music</span>
       <span class="integration-item"><i class="fa-solid fa-compact-disc"></i> Discogs</span>
       <span class="integration-item"><i class="fa-solid fa-chart-line"></i> Last.fm</span>
     </div>
     <div class="integrations-list" style="margin-top: 0.5rem;">
       <span class="integration-item"><i class="fa-solid fa-guitar"></i> Bandsintown</span>
+      <span class="integration-item"><i class="fa-solid fa-link"></i> Smartlink pages</span>
       <span class="integration-item"><i class="fa-solid fa-ghost"></i> Ghost CMS</span>
       <span class="integration-item"><i class="fa-solid fa-paper-plane"></i> Sendy</span>
       <span class="integration-item"><i class="fa-solid fa-list"></i> Listmonk</span>
@@ -828,7 +848,7 @@ img { max-width: 100%; display: block; }
       <i class="fa-solid fa-flask"></i> Coming soon
     </div>
     <h2>LabelKit</h2>
-    <p>The same power, no command line needed.</p>
+    <p>The same idea as a hosted service, no command line needed.</p>
     <a href="mailto:info@aenaos-records.com?subject=LabelKit%20Early%20Access" class="btn-pill btn-outline">
       <i class="fa-solid fa-envelope"></i> Request early access
     </a>
